@@ -1,0 +1,213 @@
+"use client";
+
+import { useEffect, useRef, useState, useCallback } from 'react';
+
+interface UseWebSocketOptions {
+  sessionId?: string;
+  onConnect?: () => void;
+  onDisconnect?: () => void;
+  onError?: (error: Event) => void;
+  onMessage?: (data: any) => void;
+}
+
+interface AnalysisResult {
+  type: 'analysis';
+  frame_analysis: {
+    rep_count: number;
+    current_phase?: string;
+    form_feedback?: string[];
+    quality_score?: number;
+    exercise_name?: string;
+    facing?: string;
+    phase?: {
+      current?: string;
+    };
+    errors?: Array<{
+      message: string;
+    }>;
+    landmarks?: Array<{
+      x: number;
+      y: number;
+      z: number;
+      visibility: number;
+    }>;
+  };
+}
+
+interface ErrorMessage {
+  type: 'error';
+  code: string;
+  message: string;
+}
+
+interface SessionEndMessage {
+  type: 'session_end';
+  summary: {
+    total_reps: number;
+    average_quality?: number;
+    average_quality_score?: number;
+    duration_seconds: number;
+    recommendations?: string[];
+    adjustments?: Array<{
+      category: string;
+      title: string;
+      description: string;
+      action: string;
+    }>;
+  };
+}
+
+type WSMessage = AnalysisResult | ErrorMessage | SessionEndMessage | { type: 'pong' };
+
+export function useWebSocket(options: UseWebSocketOptions = {}) {
+  const {
+    sessionId,
+    onConnect,
+    onDisconnect,
+    onError,
+    onMessage,
+  } = options;
+
+  const [isConnected, setIsConnected] = useState(false);
+  const [lastMessage, setLastMessage] = useState<WSMessage | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
+  const reconnectAttemptsRef = useRef(0);
+  const manualCloseRef = useRef(false);
+  const maxReconnectAttempts = 5;
+
+  const connect = useCallback(() => {
+    if (!sessionId) {
+      console.error('No session ID provided');
+      return;
+    }
+
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      console.log('WebSocket already connected');
+      return;
+    }
+
+    try {
+      const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8000';
+      const url = `${wsUrl}/ws/session/${sessionId}`;
+
+      console.log('Connecting to WebSocket:', url);
+      const ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        console.log('WebSocket connected');
+        setIsConnected(true);
+        reconnectAttemptsRef.current = 0;
+        manualCloseRef.current = false;
+        onConnect?.();
+      };
+
+      ws.onclose = (event) => {
+        console.log('WebSocket closed:', event.code, event.reason);
+        setIsConnected(false);
+        wsRef.current = null;
+        onDisconnect?.();
+
+        // Auto-reconnect with exponential backoff
+        if (!manualCloseRef.current && reconnectAttemptsRef.current < maxReconnectAttempts) {
+          const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 10000);
+          reconnectTimeoutRef.current = setTimeout(() => {
+            reconnectAttemptsRef.current++;
+            console.log(`Reconnecting... (attempt ${reconnectAttemptsRef.current})`);
+            connect();
+          }, delay);
+        }
+      };
+
+      ws.onerror = (error) => {
+        console.error('WebSocket error:', error);
+        onError?.(error);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data) as WSMessage;
+          setLastMessage(data);
+          onMessage?.(data);
+        } catch (error) {
+          console.error('Error parsing WebSocket message:', error);
+        }
+      };
+
+      wsRef.current = ws;
+    } catch (error) {
+      console.error('Error creating WebSocket:', error);
+    }
+  }, [sessionId, onConnect, onDisconnect, onError, onMessage]);
+
+  const disconnect = useCallback(() => {
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+    }
+
+    if (wsRef.current) {
+      manualCloseRef.current = true;
+      wsRef.current.close(1000, 'Client disconnecting');
+      wsRef.current = null;
+    }
+
+    setIsConnected(false);
+    reconnectAttemptsRef.current = 0;
+  }, []);
+
+  const sendMessage = useCallback((message: any) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      console.error('WebSocket is not connected');
+      return false;
+    }
+
+    try {
+      wsRef.current.send(JSON.stringify(message));
+      return true;
+    } catch (error) {
+      console.error('Error sending message:', error);
+      return false;
+    }
+  }, []);
+
+  const sendFrame = useCallback((frameData: string, timestampMs: number) => {
+    return sendMessage({
+      type: 'frame',
+      data: frameData,
+      timestamp_ms: timestampMs,
+    });
+  }, [sendMessage]);
+
+  const sendLandmarks = useCallback((landmarks: any[], timestampMs: number) => {
+    return sendMessage({
+      type: 'landmarks',
+      landmarks,
+      timestamp_ms: timestampMs,
+    });
+  }, [sendMessage]);
+
+  const endSession = useCallback(() => {
+    return sendMessage({ type: 'end' });
+  }, [sendMessage]);
+
+  const ping = useCallback(() => {
+    return sendMessage({ type: 'ping' });
+  }, [sendMessage]);
+
+  useEffect(() => {
+    return () => {
+      disconnect();
+    };
+  }, [disconnect]);
+
+  return {
+    isConnected,
+    lastMessage,
+    connect,
+    disconnect,
+    sendFrame,
+    sendLandmarks,
+    endSession,
+    ping,
+  };
+}

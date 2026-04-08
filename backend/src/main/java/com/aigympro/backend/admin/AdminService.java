@@ -1,0 +1,223 @@
+package com.aigympro.backend.admin;
+
+import com.aigympro.backend.admin.dto.*;
+import com.aigympro.backend.auth.*;
+import com.aigympro.backend.consultation.ConsultationRepository;
+import com.aigympro.backend.nutrition.NutritionPlanRepository;
+import com.aigympro.backend.profile.ProfileEntity;
+import com.aigympro.backend.profile.ProfileRepository;
+import com.aigympro.backend.workout.WorkoutPlanEntity;
+import com.aigympro.backend.workout.WorkoutPlanRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+public class AdminService {
+
+    private final UserRepository userRepository;
+    private final UserRoleRepository userRoleRepository;
+    private final RoleRepository roleRepository;
+    private final ProfileRepository profileRepository;
+    private final WorkoutPlanRepository workoutPlanRepository;
+    private final ConsultationRepository consultationRepository;
+    private final NutritionPlanRepository nutritionPlanRepository;
+
+    public AdminService(
+        UserRepository userRepository,
+        UserRoleRepository userRoleRepository,
+        RoleRepository roleRepository,
+        ProfileRepository profileRepository,
+        WorkoutPlanRepository workoutPlanRepository,
+        ConsultationRepository consultationRepository,
+        NutritionPlanRepository nutritionPlanRepository
+    ) {
+        this.userRepository = userRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.roleRepository = roleRepository;
+        this.profileRepository = profileRepository;
+        this.workoutPlanRepository = workoutPlanRepository;
+        this.consultationRepository = consultationRepository;
+        this.nutritionPlanRepository = nutritionPlanRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminUserResponse> getUsers() {
+        return userRepository.findAll().stream()
+            .map(user -> {
+                ProfileEntity profile = profileRepository.findByUserId(user.getId()).orElse(null);
+                List<String> roles = userRoleRepository.findByUserId(user.getId()).stream()
+                    .map(link -> roleRepository.findById(link.getRoleId()).map(RoleEntity::getCode).orElse("?"))
+                    .toList();
+
+                String firstName = profile != null ? profile.getFirstName() : null;
+                String lastName = profile != null ? profile.getLastName() : null;
+                String fullName = buildFullName(firstName, lastName, user.getEmail());
+
+                return new AdminUserResponse(
+                    user.getId(),
+                    user.getEmail(),
+                    firstName,
+                    lastName,
+                    fullName,
+                    user.getStatus(),
+                    roles,
+                    user.getCreatedAt()
+                );
+            })
+            .toList();
+    }
+
+    @Transactional
+    public AdminUserResponse updateUserStatus(UUID userId, String status) {
+        UserEntity user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        user.setStatus(status.toUpperCase(Locale.ROOT));
+        userRepository.save(user);
+        return getUsers().stream()
+            .filter(item -> item.id().equals(userId))
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    @Transactional
+    public AdminUserResponse updateUserRoles(UUID userId, List<String> roles) {
+        UserEntity user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        List<UserRoleEntity> existingLinks = new ArrayList<>(userRoleRepository.findByUserId(userId));
+        userRoleRepository.deleteAll(existingLinks);
+
+        for (String roleCode : roles) {
+            RoleEntity role = roleRepository.findByCode(roleCode.toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Role not found: " + roleCode));
+            UserRoleEntity link = new UserRoleEntity();
+            link.setUserId(user.getId());
+            link.setRoleId(role.getId());
+            userRoleRepository.save(link);
+        }
+
+        return getUsers().stream()
+            .filter(item -> item.id().equals(userId))
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminWorkoutResponse> getWorkouts() {
+        return workoutPlanRepository.findAllWithCreator().stream()
+            .map(this::toWorkoutResponse)
+            .toList();
+    }
+
+    @Transactional
+    public AdminWorkoutResponse updateWorkoutVisibility(UUID workoutId, boolean isPublic) {
+        WorkoutPlanEntity workout = workoutPlanRepository.findById(workoutId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout not found"));
+        workout.setPublic(isPublic);
+        return toWorkoutResponse(workoutPlanRepository.save(workout));
+    }
+
+    @Transactional
+    public void deleteWorkout(UUID workoutId) {
+        WorkoutPlanEntity workout = workoutPlanRepository.findById(workoutId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout not found"));
+        workoutPlanRepository.delete(workout);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminConsultationResponse> getConsultations() {
+        return consultationRepository.findAllWithUsersOrderByCreatedAtDesc().stream()
+            .map(item -> {
+                ProfileEntity requesterProfile = profileRepository.findByUserId(item.getRequesterUser().getId()).orElse(null);
+                ProfileEntity assignedProfile = item.getAssignedUser() == null ? null : profileRepository.findByUserId(item.getAssignedUser().getId()).orElse(null);
+                return new AdminConsultationResponse(
+                    item.getId(),
+                    buildFullName(requesterProfile == null ? null : requesterProfile.getFirstName(), requesterProfile == null ? null : requesterProfile.getLastName(), item.getRequesterUser().getEmail()),
+                    item.getRequesterUser().getEmail(),
+                    item.getAssignedUser() == null ? null : buildFullName(assignedProfile == null ? null : assignedProfile.getFirstName(), assignedProfile == null ? null : assignedProfile.getLastName(), item.getAssignedUser().getEmail()),
+                    item.getAssignedRole(),
+                    item.getCoachType(),
+                    item.getPreferredFormat(),
+                    item.getGoal(),
+                    item.getStatus(),
+                    item.getScheduledFor(),
+                    item.getCreatedAt()
+                );
+            })
+            .toList();
+    }
+
+    @Transactional
+    public AdminConsultationResponse updateConsultationStatus(UUID consultationId, String status) {
+        var consultation = consultationRepository.findByIdWithUsers(consultationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+        consultation.setStatus(status.toUpperCase(Locale.ROOT));
+        consultationRepository.save(consultation);
+        return getConsultations().stream()
+            .filter(item -> item.id().equals(consultationId))
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminNutritionPlanResponse> getNutritionPlans() {
+        return nutritionPlanRepository.findAll().stream()
+            .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+            .map(plan -> {
+                var user = plan.getUser();
+                ProfileEntity profile = profileRepository.findByUserId(user.getId()).orElse(null);
+                return new AdminNutritionPlanResponse(
+                    plan.getId(),
+                    user.getId(),
+                    buildFullName(profile == null ? null : profile.getFirstName(), profile == null ? null : profile.getLastName(), user.getEmail()),
+                    user.getEmail(),
+                    plan.getGoal(),
+                    plan.getCalories(),
+                    plan.getProtein(),
+                    plan.getCarbs(),
+                    plan.getFats(),
+                    plan.isActive(),
+                    plan.getCreatedAt()
+                );
+            })
+            .toList();
+    }
+
+    @Transactional
+    public void deleteNutritionPlan(UUID nutritionPlanId) {
+        var plan = nutritionPlanRepository.findById(nutritionPlanId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nutrition plan not found"));
+        nutritionPlanRepository.delete(plan);
+    }
+
+    private AdminWorkoutResponse toWorkoutResponse(WorkoutPlanEntity workout) {
+        String creatorEmail = workout.getUser() != null ? workout.getUser().getEmail() : "System";
+        ProfileEntity creatorProfile = workout.getUser() == null ? null : profileRepository.findByUserId(workout.getUser().getId()).orElse(null);
+        String creatorName = creatorProfile == null
+            ? creatorEmail
+            : buildFullName(creatorProfile.getFirstName(), creatorProfile.getLastName(), creatorEmail);
+
+        return new AdminWorkoutResponse(
+            workout.getId(),
+            workout.getName(),
+            workout.getCategory(),
+            workout.getDifficulty(),
+            workout.isPublic(),
+            creatorName,
+            creatorEmail,
+            workout.getCreatedAt()
+        );
+    }
+
+    private String buildFullName(String firstName, String lastName, String fallback) {
+        String fullName = ((firstName == null ? "" : firstName) + " " + (lastName == null ? "" : lastName)).trim();
+        return fullName.isBlank() ? fallback : fullName;
+    }
+}

@@ -1,0 +1,165 @@
+import json
+from typing import Any
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from loguru import logger
+from pydantic import ValidationError
+
+from app.deps import get_pose_backend, get_session_manager
+from app.runtime.pipeline import FramePipeline
+from app.schemas import (
+    Landmark,
+    WSAnalysisResult,
+    WSErrorMessage,
+    WSFrameMessage,
+    WSLandmarksMessage,
+    WSSessionEnd,
+)
+
+router = APIRouter(tags=["websocket"])
+
+
+@router.websocket("/ws/session/{session_id}")
+async def websocket_session(websocket: WebSocket, session_id: str):
+    """
+    WebSocket endpoint for real-time exercise analysis.
+
+    Clients can send either:
+    - Frame messages: Base64 encoded video frames
+    - Landmarks messages: Pre-extracted pose landmarks
+
+    Server responds with analysis results for each frame.
+    """
+    await websocket.accept()
+
+    try:
+        # Get dependencies
+        session_manager = get_session_manager()
+        pose_backend = get_pose_backend()
+
+        # Get session
+        session = session_manager.get_session(session_id)
+        if session is None:
+            await send_error(websocket, "SESSION_NOT_FOUND", "Session not found")
+            await websocket.close(code=4004)
+            return
+
+        # Create pipeline
+        pipeline = FramePipeline(pose_backend)
+
+        logger.info(f"WebSocket connected for session {session_id}")
+
+        while True:
+            # Receive message
+            try:
+                data = await websocket.receive_text()
+                message = json.loads(data)
+            except json.JSONDecodeError:
+                await send_error(websocket, "INVALID_JSON", "Invalid JSON message")
+                continue
+
+            msg_type = message.get("type")
+
+            if msg_type == "frame":
+                # Process frame message
+                try:
+                    frame_msg = WSFrameMessage(**message)
+                    analysis = pipeline.process_frame(
+                        session=session,
+                        frame_data=frame_msg.data,
+                        timestamp_ms=frame_msg.timestamp_ms,
+                    )
+
+                    if analysis is not None:
+                        await websocket.send_json(
+                            WSAnalysisResult(
+                                type="analysis",
+                                frame_analysis=analysis,
+                            ).model_dump(mode="json")
+                        )
+                    else:
+                        await send_error(
+                            websocket,
+                            "POSE_NOT_DETECTED",
+                            "No pose detected in frame",
+                        )
+
+                except ValidationError as e:
+                    await send_error(
+                        websocket, "INVALID_FRAME", f"Invalid frame message: {e}"
+                    )
+
+            elif msg_type == "landmarks":
+                # Process landmarks message
+                try:
+                    landmarks_msg = WSLandmarksMessage(**message)
+                    analysis = pipeline.process_landmarks(
+                        session=session,
+                        landmarks_data=landmarks_msg.landmarks,
+                        timestamp_ms=landmarks_msg.timestamp_ms,
+                    )
+
+                    if analysis is not None:
+                        await websocket.send_json(
+                            WSAnalysisResult(
+                                type="analysis",
+                                frame_analysis=analysis,
+                            ).model_dump(mode="json")
+                        )
+                    else:
+                        await send_error(
+                            websocket,
+                            "ANALYSIS_FAILED",
+                            "Failed to analyze landmarks",
+                        )
+
+                except ValidationError as e:
+                    await send_error(
+                        websocket, "INVALID_LANDMARKS", f"Invalid landmarks: {e}"
+                    )
+
+            elif msg_type == "end":
+                # End session
+                summary = session_manager.complete_session(session_id)
+                if summary:
+                    await websocket.send_json(
+                        WSSessionEnd(
+                            type="session_end",
+                            summary=summary,
+                        ).model_dump(mode="json")
+                    )
+                break
+
+            elif msg_type == "ping":
+                await websocket.send_json({"type": "pong"})
+
+            else:
+                await send_error(
+                    websocket, "UNKNOWN_MESSAGE", f"Unknown message type: {msg_type}"
+                )
+
+    except WebSocketDisconnect:
+        logger.info(f"WebSocket disconnected for session {session_id}")
+
+    except Exception as e:
+        logger.error(f"WebSocket error for session {session_id}: {e}")
+        try:
+            await send_error(websocket, "INTERNAL_ERROR", str(e))
+        except Exception:
+            pass
+
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass
+
+
+async def send_error(websocket: WebSocket, code: str, message: str) -> None:
+    """Send an error message to the client."""
+    try:
+        await websocket.send_json(
+            WSErrorMessage(type="error", code=code, message=message).model_dump()
+        )
+    except Exception:
+        pass

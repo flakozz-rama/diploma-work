@@ -1,0 +1,155 @@
+package com.aigympro.backend.storage;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+public class StorageService {
+
+    private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
+    private final String bucket;
+    private final String publicBaseUrl;
+    private final long presignedExpirySeconds;
+
+    public StorageService(
+        S3Client s3Client,
+        S3Presigner s3Presigner,
+        @Value("${app.storage.bucket:aigympro-assets}") String bucket,
+        @Value("${app.storage.public-base-url:http://localhost:9000/aigympro-assets}") String publicBaseUrl,
+        @Value("${app.storage.presigned-expiry-seconds:900}") long presignedExpirySeconds
+    ) {
+        this.s3Client = s3Client;
+        this.s3Presigner = s3Presigner;
+        this.bucket = bucket;
+        this.publicBaseUrl = publicBaseUrl.endsWith("/") ? publicBaseUrl.substring(0, publicBaseUrl.length() - 1) : publicBaseUrl;
+        this.presignedExpirySeconds = presignedExpirySeconds;
+    }
+
+    public FileUploadResponse upload(MultipartFile file, UUID userId, String category) {
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is required");
+        }
+
+        ensureBucketExists();
+
+        String safeCategory = sanitizeCategory(category);
+        String extension = extractExtension(file.getOriginalFilename());
+        String datePrefix = OffsetDateTime.now().format(DateTimeFormatter.ofPattern("yyyy/MM", Locale.US));
+        String key = userId + "/" + safeCategory + "/" + datePrefix + "/" + UUID.randomUUID() + extension;
+
+        try {
+            PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+                .bucket(bucket)
+                .key(key)
+                .contentType(file.getContentType())
+                .build();
+
+            s3Client.putObject(putObjectRequest, RequestBody.fromBytes(file.getBytes()));
+            return new FileUploadResponse(key, publicBaseUrl + "/" + key, file.getContentType(), file.getSize());
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file");
+        }
+    }
+
+    public PresignedUrlResponse createPresignedUpload(UUID userId, String category, String filename, String contentType) {
+        ensureBucketExists();
+        String safeCategory = sanitizeCategory(category);
+        String extension = extractExtension(filename);
+        String datePrefix = OffsetDateTime.now().format(DateTimeFormatter.ofPattern("yyyy/MM", Locale.US));
+        String key = userId + "/" + safeCategory + "/" + datePrefix + "/" + UUID.randomUUID() + extension;
+
+        PutObjectRequest objectRequest = PutObjectRequest.builder()
+            .bucket(bucket)
+            .key(key)
+            .contentType(contentType)
+            .build();
+
+        PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
+            .signatureDuration(Duration.ofSeconds(presignedExpirySeconds))
+            .putObjectRequest(objectRequest)
+            .build();
+
+        String url = s3Presigner.presignPutObject(presignRequest).url().toString();
+        return new PresignedUrlResponse(key, url, publicBaseUrl + "/" + key, presignedExpirySeconds);
+    }
+
+    public PresignedUrlResponse createPresignedDownload(String key) {
+        ensureBucketExists();
+        GetObjectRequest objectRequest = GetObjectRequest.builder()
+            .bucket(bucket)
+            .key(key)
+            .build();
+
+        GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+            .signatureDuration(Duration.ofSeconds(presignedExpirySeconds))
+            .getObjectRequest(objectRequest)
+            .build();
+
+        String url = s3Presigner.presignGetObject(presignRequest).url().toString();
+        return new PresignedUrlResponse(key, url, publicBaseUrl + "/" + key, presignedExpirySeconds);
+    }
+
+    private void ensureBucketExists() {
+        try {
+            s3Client.headBucket(HeadBucketRequest.builder().bucket(bucket).build());
+        } catch (RuntimeException e) {
+            try {
+                s3Client.createBucket(CreateBucketRequest.builder().bucket(bucket).build());
+            } catch (Exception ignored) {
+                // Ignore creation race if bucket already exists.
+            }
+        }
+    }
+
+    private String sanitizeCategory(String category) {
+        if (category == null || category.isBlank()) {
+            return "misc";
+        }
+        return category.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9\\-_/]", "-");
+    }
+
+    private String extractExtension(String originalFilename) {
+        if (originalFilename == null) {
+            return "";
+        }
+        int idx = originalFilename.lastIndexOf('.');
+        if (idx < 0) {
+            return "";
+        }
+        return originalFilename.substring(idx);
+    }
+
+    public record FileUploadResponse(
+        String key,
+        String url,
+        String contentType,
+        long size
+    ) {}
+
+    public record PresignedUrlResponse(
+        String key,
+        String url,
+        String publicUrl,
+        long expiresInSeconds
+    ) {}
+}

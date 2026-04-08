@@ -1,0 +1,65 @@
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# Environment / secrets
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+backend/.env
+backend/.env.*
+!backend/.env.example
+infra/.env
+infra/.env.*
+!infra/.env.example
+python-ai/.env
+python-ai/.env.*
+!python-ai/.env.example
+
+# Node / frontend
+node_modules/
+frontend-new/node_modules/
+frontend-new/.next/
+frontend-new/out/
+frontend-new/build/
+frontend-new/coverage/
+frontend-new/dist/
+frontend-new/dist-ssr/
+frontend-new/.vercel/
+frontend-new/.pnpm-debug.log*
+frontend-new/npm-debug.log*
+frontend-new/yarn-debug.log*
+frontend-new/yarn-error.log*
+frontend-new/*.tsbuildinfo
+frontend-new/next-env.d.ts
+
+# Python / AI service
+python-ai/venv/
+python-ai/.venv/
+python-ai/__pycache__/
+python-ai/**/*.pyc
+python-ai/**/*.pyo
+python-ai/**/__pycache__/
+python-ai/.pytest_cache/
+python-ai/.mypy_cache/
+
+# Java / Gradle / backend
+backend/.gradle/
+backend/build/
+backend/out/
+backend/bin/
+*.class
+
+# Logs / reports / coverage
+*.log
+coverage/
+reports/
+
+# Generated PWA / caches
+frontend-new/public/sw.js
+frontend-new/public/workbox-*.js
