@@ -81,7 +81,7 @@ export function Consultations() {
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) || null;
   const videoRoomUrl = useMemo(() => {
     if (!selectedRequestId || selectedRequest?.preferredFormat !== "video") return null;
-    return `/video-room/${selectedRequestId}`;
+    return `/video-room?consultationId=${encodeURIComponent(selectedRequestId)}`;
   }, [selectedRequestId, selectedRequest?.preferredFormat]);
 
   const loadSlots = useCallback(async () => {
@@ -241,7 +241,7 @@ export function Consultations() {
         const [messageData, activityData, slotData] = await Promise.all([
           consultationsApi.getMessages(selectedRequestId),
           consultationsApi.getActivity(selectedRequestId),
-          consultationsApi.getSlots(selectedRequest.coachType),
+          consultationsApi.getSlots({ coachType: selectedRequest.coachType }),
         ]);
         setMessages(messageData);
         setActivity(activityData);

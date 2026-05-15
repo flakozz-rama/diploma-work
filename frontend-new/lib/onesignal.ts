@@ -1,5 +1,4 @@
 import { Capacitor } from "@capacitor/core";
-import OneSignal from "onesignal-cordova-plugin";
 
 let initialized = false;
 
@@ -17,6 +16,8 @@ export async function initOneSignal(): Promise<void> {
   }
 
   try {
+    const mod: any = await import("onesignal-cordova-plugin");
+    const OneSignal = mod?.default ?? mod;
     OneSignal.Debug.setLogLevel(6);
     OneSignal.initialize(appId);
     await OneSignal.Notifications.requestPermission(false);
@@ -30,6 +31,8 @@ export async function loginOneSignal(externalUserId: string): Promise<void> {
   await initOneSignal();
   if (!initialized) return;
   try {
+    const mod: any = await import("onesignal-cordova-plugin");
+    const OneSignal = mod?.default ?? mod;
     OneSignal.login(externalUserId);
   } catch (error) {
     console.error("OneSignal login failed:", error);
@@ -39,9 +42,10 @@ export async function loginOneSignal(externalUserId: string): Promise<void> {
 export async function logoutOneSignal(): Promise<void> {
   if (!initialized) return;
   try {
+    const mod: any = await import("onesignal-cordova-plugin");
+    const OneSignal = mod?.default ?? mod;
     OneSignal.logout();
   } catch (error) {
     // ignore
   }
 }
-

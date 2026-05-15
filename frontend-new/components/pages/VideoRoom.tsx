@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { storage } from "@/lib/storage";
 import { rtcApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -24,9 +24,9 @@ function buildWsUrl(consultationId: string, token: string | null) {
 const FALLBACK_ICE_SERVERS: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
 
 export function VideoRoom() {
-  const params = useParams<{ consultationId: string }>();
   const router = useRouter();
-  const consultationId = params?.consultationId;
+  const searchParams = useSearchParams();
+  const consultationId = searchParams.get("consultationId") || "";
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);

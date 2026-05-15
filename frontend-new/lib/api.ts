@@ -12,6 +12,7 @@ export { filesApi } from './api/files';
 export { nutritionApi } from './api/nutrition';
 export { supportApi } from './api/support';
 export { exerciseAnalysesApi } from './api/exercise-analyses';
+export { rtcApi } from './api/rtc';
 
 // Export types
 export type { CreateSessionRequest, SessionInfo, ExerciseInfo } from './api/ai-service';
