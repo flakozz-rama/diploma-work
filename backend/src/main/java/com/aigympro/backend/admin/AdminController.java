@@ -97,4 +97,41 @@ public class AdminController {
         adminService.deleteNutritionPlan(id);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/consultations/{id}/messages")
+    public List<AdminConsultationMessageResponse> getConsultationMessages(Authentication auth, @PathVariable UUID id) {
+        AuthUtils.requireAnyRole(auth, "ADMIN");
+        return adminService.getConsultationMessages(id);
+    }
+
+    @DeleteMapping("/messages/{id}")
+    public ResponseEntity<Void> deleteConsultationMessage(
+        Authentication auth,
+        @PathVariable UUID id,
+        @RequestParam(value = "deleteAttachment", defaultValue = "false") boolean deleteAttachment
+    ) {
+        AuthUtils.requireAnyRole(auth, "ADMIN");
+        adminService.deleteConsultationMessage(id, deleteAttachment);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/nutrition-diary")
+    public List<AdminNutritionDiaryEntryResponse> getNutritionDiary(Authentication auth) {
+        AuthUtils.requireAnyRole(auth, "ADMIN");
+        return adminService.getNutritionDiaryEntries();
+    }
+
+    @DeleteMapping("/nutrition-diary/{id}")
+    public ResponseEntity<Void> deleteNutritionDiary(Authentication auth, @PathVariable UUID id) {
+        AuthUtils.requireAnyRole(auth, "ADMIN");
+        adminService.deleteNutritionDiaryEntry(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/files")
+    public ResponseEntity<Void> deleteFile(Authentication auth, @RequestParam("key") String key) {
+        AuthUtils.requireAnyRole(auth, "ADMIN");
+        adminService.deleteFile(key);
+        return ResponseEntity.noContent().build();
+    }
 }

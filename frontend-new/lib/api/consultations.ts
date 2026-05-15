@@ -42,9 +42,9 @@ export const consultationsApi = {
     return response.data;
   },
 
-  getSlots: async (coachType?: string): Promise<ConsultationSlotResponse[]> => {
+  getSlots: async (params?: { coachType?: string; from?: string; to?: string }): Promise<ConsultationSlotResponse[]> => {
     const response = await apiClient.get('/api/consultations/slots', {
-      params: coachType ? { coachType } : undefined,
+      params: params && (params.coachType || params.from || params.to) ? params : undefined,
     });
     return response.data;
   },
@@ -56,6 +56,11 @@ export const consultationsApi = {
 
   bookSlot: async (id: string, data: BookConsultationSlotRequest): Promise<ConsultationResponse> => {
     const response = await apiClient.post(`/api/consultations/${id}/book-slot`, data);
+    return response.data;
+  },
+
+  cancelBooking: async (id: string): Promise<ConsultationResponse> => {
+    const response = await apiClient.post(`/api/consultations/${id}/cancel-booking`);
     return response.data;
   },
 };

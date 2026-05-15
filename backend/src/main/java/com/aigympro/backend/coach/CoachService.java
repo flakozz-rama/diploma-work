@@ -6,6 +6,8 @@ import com.aigympro.backend.consultation.ConsultationRepository;
 import com.aigympro.backend.consultation.dto.ConsultationResponse;
 import com.aigympro.backend.coach.dto.CoachClientDetailResponse;
 import com.aigympro.backend.coach.dto.CoachClientNoteResponse;
+import com.aigympro.backend.coach.dto.CoachClientProgramCreateRequest;
+import com.aigympro.backend.coach.dto.CoachClientProgramResponse;
 import com.aigympro.backend.coach.dto.CoachClientSummaryResponse;
 import com.aigympro.backend.coach.dto.CoachClientTaskResponse;
 import com.aigympro.backend.coach.dto.CoachDashboardResponse;
@@ -16,6 +18,8 @@ import com.aigympro.backend.profile.ProfileRepository;
 import com.aigympro.backend.session.CompletedSetEntity;
 import com.aigympro.backend.session.WorkoutSessionEntity;
 import com.aigympro.backend.session.WorkoutSessionRepository;
+import com.aigympro.backend.workout.WorkoutPlanEntity;
+import com.aigympro.backend.workout.WorkoutPlanRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +42,8 @@ public class CoachService {
     private final UserRepository userRepository;
     private final CoachClientNoteRepository coachClientNoteRepository;
     private final CoachClientTaskRepository coachClientTaskRepository;
+    private final CoachClientProgramRepository coachClientProgramRepository;
+    private final WorkoutPlanRepository workoutPlanRepository;
 
     public CoachService(
         ConsultationRepository consultationRepository,
@@ -46,7 +52,9 @@ public class CoachService {
         NutritionPlanRepository nutritionPlanRepository,
         UserRepository userRepository,
         CoachClientNoteRepository coachClientNoteRepository,
-        CoachClientTaskRepository coachClientTaskRepository
+        CoachClientTaskRepository coachClientTaskRepository,
+        CoachClientProgramRepository coachClientProgramRepository,
+        WorkoutPlanRepository workoutPlanRepository
     ) {
         this.consultationRepository = consultationRepository;
         this.workoutSessionRepository = workoutSessionRepository;
@@ -55,6 +63,8 @@ public class CoachService {
         this.userRepository = userRepository;
         this.coachClientNoteRepository = coachClientNoteRepository;
         this.coachClientTaskRepository = coachClientTaskRepository;
+        this.coachClientProgramRepository = coachClientProgramRepository;
+        this.workoutPlanRepository = workoutPlanRepository;
     }
 
     @Transactional(readOnly = true)
@@ -181,6 +191,21 @@ public class CoachService {
             ))
             .toList();
 
+        List<CoachClientProgramResponse> programs = coachClientProgramRepository.findByClientUserIdOrderByAssignedAtDesc(userId).stream()
+            .map(program -> new CoachClientProgramResponse(
+                program.getId(),
+                program.getCoachUser().getId(),
+                program.getClientUser().getId(),
+                program.getWorkoutPlan().getId(),
+                program.getWorkoutPlan().getName(),
+                program.getStatus(),
+                program.getNotes(),
+                program.getStartsAt(),
+                program.getEndsAt(),
+                program.getAssignedAt()
+            ))
+            .toList();
+
         List<CoachClientNoteResponse> notes = coachClientNoteRepository.findByClientUserIdOrderByCreatedAtDesc(userId).stream()
             .map(note -> new CoachClientNoteResponse(
                 note.getId(),
@@ -207,7 +232,69 @@ public class CoachService {
             ))
             .toList();
 
-        return new CoachClientDetailResponse(client, consultationResponses, recentWorkouts, nutritionHistory, notes, tasks);
+        return new CoachClientDetailResponse(client, consultationResponses, recentWorkouts, nutritionHistory, programs, notes, tasks);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CoachClientProgramResponse> getClientPrograms(UUID clientUserId) {
+        userRepository.findById(clientUserId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+
+        return coachClientProgramRepository.findByClientUserIdOrderByAssignedAtDesc(clientUserId).stream()
+            .map(program -> new CoachClientProgramResponse(
+                program.getId(),
+                program.getCoachUser().getId(),
+                program.getClientUser().getId(),
+                program.getWorkoutPlan().getId(),
+                program.getWorkoutPlan().getName(),
+                program.getStatus(),
+                program.getNotes(),
+                program.getStartsAt(),
+                program.getEndsAt(),
+                program.getAssignedAt()
+            ))
+            .toList();
+    }
+
+    @Transactional
+    public CoachClientProgramResponse createClientProgram(UUID coachUserId, UUID clientUserId, CoachClientProgramCreateRequest request) {
+        var coachUser = userRepository.findById(coachUserId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coach not found"));
+        var clientUser = userRepository.findById(clientUserId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+
+        WorkoutPlanEntity plan = workoutPlanRepository.findById(request.workoutPlanId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout plan not found"));
+
+        boolean coachCanAssign = plan.isPublic() || (plan.getUser() != null && plan.getUser().getId().equals(coachUserId));
+        if (!coachCanAssign) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot assign this workout plan");
+        }
+
+        coachClientProgramRepository.archiveActivePrograms(clientUserId);
+
+        CoachClientProgramEntity program = new CoachClientProgramEntity();
+        program.setCoachUser(coachUser);
+        program.setClientUser(clientUser);
+        program.setWorkoutPlan(plan);
+        program.setStatus("ACTIVE");
+        program.setNotes(request.notes());
+        program.setStartsAt(request.startsAt());
+        program.setEndsAt(request.endsAt());
+        program = coachClientProgramRepository.save(program);
+
+        return new CoachClientProgramResponse(
+            program.getId(),
+            coachUserId,
+            clientUserId,
+            plan.getId(),
+            plan.getName(),
+            program.getStatus(),
+            program.getNotes(),
+            program.getStartsAt(),
+            program.getEndsAt(),
+            program.getAssignedAt()
+        );
     }
 
     @Transactional

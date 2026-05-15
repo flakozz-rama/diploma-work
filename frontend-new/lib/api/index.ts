@@ -5,6 +5,8 @@ import { progressApi } from './progress';
 import { workoutsApi } from './workouts';
 import { sessionsApi } from './sessions';
 import { aiServiceApi } from './ai-service';
+import { exerciseAnalysesApi } from './exercise-analyses';
+import { rtcApi } from './rtc';
 
 // Export all API services
 export {
@@ -14,6 +16,8 @@ export {
   workoutsApi,
   sessionsApi,
   aiServiceApi,
+  exerciseAnalysesApi,
+  rtcApi,
 };
 
 // Re-export types

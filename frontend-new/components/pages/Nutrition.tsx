@@ -8,6 +8,7 @@ import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Calculator } from "lucide-react";
 import { Progress } from "../ui/progress";
+import { Checkbox } from "../ui/checkbox";
 import { nutritionApi, profileApi } from "@/lib/api";
 import type {
   NutritionAiSessionDetailResponse,
@@ -46,6 +47,8 @@ export function Nutrition() {
     fats: "",
     notes: "",
   });
+  const [mealPlanGenerating, setMealPlanGenerating] = useState(false);
+  const [mealPlanOverwrite, setMealPlanOverwrite] = useState(false);
 
   useEffect(() => {
     const loadData = async () => {
@@ -160,6 +163,28 @@ export function Nutrition() {
       toast.error("Failed to add diary entry");
     } finally {
       setEntrySaving(false);
+    }
+  };
+
+  const handleGenerateMealPlan = async () => {
+    try {
+      setMealPlanGenerating(true);
+      await nutritionApi.generateMealPlan({ entryDate: entryForm.entryDate, overwrite: mealPlanOverwrite });
+      const refreshed = await nutritionApi.getMyPlans();
+      setOverview(refreshed);
+      toast.success("Daily meal plan generated.");
+    } catch (error: any) {
+      console.error("Failed to generate meal plan:", error);
+      const status = error?.response?.status;
+      if (status === 409) {
+        toast.error("Diary entries already exist for this date. Enable overwrite to replace them.");
+      } else if (status === 400) {
+        toast.error("Create an active nutrition plan first.");
+      } else {
+        toast.error("Failed to generate meal plan");
+      }
+    } finally {
+      setMealPlanGenerating(false);
     }
   };
 
@@ -427,6 +452,22 @@ export function Nutrition() {
           <CardDescription>Log meals against your plan instead of keeping nutrition as static targets only</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          <div className="rounded-xl border p-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div>
+                <div className="font-medium">Meal planner</div>
+                <div className="text-sm text-[#64748B]">Auto-generate a daily meal structure from your active plan macros.</div>
+              </div>
+              <Button onClick={handleGenerateMealPlan} disabled={mealPlanGenerating}>
+                {mealPlanGenerating ? "Generating..." : "Generate day plan"}
+              </Button>
+            </div>
+            <div className="mt-4 flex items-center gap-2">
+              <Checkbox checked={mealPlanOverwrite} onCheckedChange={(value) => setMealPlanOverwrite(Boolean(value))} />
+              <span className="text-sm text-[#64748B]">Overwrite existing entries for selected date</span>
+            </div>
+          </div>
+
           <div className="grid gap-4 md:grid-cols-4">
             <div>
               <Label htmlFor="entry-date">Date</Label>

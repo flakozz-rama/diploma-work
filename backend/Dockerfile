@@ -1,19 +1,22 @@
 # Build stage
-FROM gradle:8.5-jdk21 AS build
+FROM eclipse-temurin:21-jdk-jammy AS build
 WORKDIR /app
+COPY gradlew gradlew
+COPY gradlew.bat gradlew.bat
 COPY build.gradle.kts settings.gradle.kts ./
 COPY gradle ./gradle
-RUN gradle dependencies --no-daemon || true
+RUN chmod +x gradlew
+RUN ./gradlew --no-daemon dependencies || true
 COPY src ./src
-RUN gradle bootJar --no-daemon -x test
+RUN ./gradlew --no-daemon bootJar -x test
 
 # Runtime stage
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 
-RUN addgroup -g 1001 -S appgroup && \
-    adduser -u 1001 -S appuser -G appgroup && \
-    apk add --no-cache wget
+RUN groupadd -g 1001 appgroup && \
+    useradd -u 1001 -g 1001 -m appuser && \
+    apt-get update && apt-get install -y --no-install-recommends wget ca-certificates && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/build/libs/*.jar app.jar
 

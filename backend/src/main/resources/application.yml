@@ -25,6 +25,8 @@ spring:
       max-request-size: 60MB
 
 app:
+  name: ${APP_NAME:AI Gym Pro}
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:3000}
   cors:
     allowed-origin-patterns: http://localhost:3000,http://localhost:3002,http://localhost:8080
   jwt:
@@ -46,6 +48,24 @@ app:
     max-completion-tokens: ${OPENAI_MAX_COMPLETION_TOKENS:700}
     input-cost-per-1k: ${OPENAI_INPUT_COST_PER_1K:0.0004}
     output-cost-per-1k: ${OPENAI_OUTPUT_COST_PER_1K:0.0016}
+  oauth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+    apple:
+      client-id: ${APPLE_CLIENT_ID:}
+  auth:
+    expose-reset-token: ${AUTH_EXPOSE_RESET_TOKEN:false}
+  mailgun:
+    enabled: ${MAILGUN_ENABLED:false}
+    base-url: ${MAILGUN_BASE_URL:https://api.mailgun.net}
+    api-key: ${MAILGUN_API_KEY:}
+    domain: ${MAILGUN_DOMAIN:}
+    from: ${MAILGUN_FROM:}
+  onesignal:
+    enabled: ${ONESIGNAL_ENABLED:false}
+    base-url: ${ONESIGNAL_BASE_URL:https://onesignal.com}
+    app-id: ${ONESIGNAL_APP_ID:}
+    rest-api-key: ${ONESIGNAL_REST_API_KEY:}
 
 server:
   port: 8080

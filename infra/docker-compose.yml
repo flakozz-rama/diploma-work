@@ -47,9 +47,22 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:3000,http://localhost:3002,http://localhost:8080}
-      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      JWT_SECRET: ${JWT_SECRET:-YWJlNnlWd5bS1wcm8tMTIzNDU2Nzg5MC1zZWNyZXQta2V5LXNwcmluZw==}
       JWT_ACCESS_TTL_MINUTES: ${JWT_ACCESS_TTL_MINUTES:-60}
       JWT_REFRESH_TTL_MINUTES: ${JWT_REFRESH_TTL_MINUTES:-43200}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      AUTH_EXPOSE_RESET_TOKEN: ${AUTH_EXPOSE_RESET_TOKEN:-false}
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:3000}
+      MAILGUN_ENABLED: ${MAILGUN_ENABLED:-false}
+      MAILGUN_BASE_URL: ${MAILGUN_BASE_URL:-https://api.mailgun.net}
+      MAILGUN_API_KEY: ${MAILGUN_API_KEY:-}
+      MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-}
+      MAILGUN_FROM: ${MAILGUN_FROM:-}
+      ONESIGNAL_ENABLED: ${ONESIGNAL_ENABLED:-false}
+      ONESIGNAL_BASE_URL: ${ONESIGNAL_BASE_URL:-https://onesignal.com}
+      ONESIGNAL_APP_ID: ${ONESIGNAL_APP_ID:-}
+      ONESIGNAL_REST_API_KEY: ${ONESIGNAL_REST_API_KEY:-}
       PYTHON_AI_URL: http://python-ai:8000
       STORAGE_ENDPOINT: http://minio:9000
       STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
@@ -66,6 +79,11 @@ services:
       OPENAI_OUTPUT_COST_PER_1K: ${OPENAI_OUTPUT_COST_PER_1K:-0.0016}
       LOGGING_LEVEL_ROOT: ${LOGGING_LEVEL_ROOT:-INFO}
       LOGGING_LEVEL_COM_AIGYMPRO: ${LOGGING_LEVEL_COM_AIGYMPRO:-INFO}
+      TURN_HOST: ${TURN_HOST:-localhost}
+      TURN_PORT: ${TURN_PORT:-3478}
+      TURN_REALM: ${TURN_REALM:-aigympro}
+      TURN_SECRET: ${TURN_SECRET:-CHANGE_ME_TURN_SECRET}
+      TURN_TTL_SECONDS: ${TURN_TTL_SECONDS:-3600}
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     depends_on:
@@ -94,8 +112,11 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:8080}
       POSE_BACKEND: ${POSE_BACKEND:-mediapipe}
       POSE_MODEL_COMPLEXITY: ${POSE_MODEL_COMPLEXITY:-1}
+      POSE_MIN_DETECTION_CONFIDENCE: ${POSE_MIN_DETECTION_CONFIDENCE:-0.5}
+      POSE_MIN_TRACKING_CONFIDENCE: ${POSE_MIN_TRACKING_CONFIDENCE:-0.5}
       SESSION_TIMEOUT_SECONDS: ${SESSION_TIMEOUT_SECONDS:-300}
       MAX_CONCURRENT_SESSIONS: ${MAX_CONCURRENT_SESSIONS:-100}
+      MAX_WS_MESSAGE_BYTES: ${MAX_WS_MESSAGE_BYTES:-2000000}
     ports:
       - "${AI_PORT:-8000}:8000"
     healthcheck:
@@ -112,14 +133,18 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
-        NEXT_PUBLIC_AI_URL: ${NEXT_PUBLIC_AI_URL:-http://localhost:8000}
+        NEXT_PUBLIC_AI_API_URL: ${NEXT_PUBLIC_AI_API_URL:-http://localhost:8000}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8000}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+        NEXT_PUBLIC_APPLE_CLIENT_ID: ${NEXT_PUBLIC_APPLE_CLIENT_ID:-}
     container_name: aigympro-frontend
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
-      NEXT_PUBLIC_AI_URL: ${NEXT_PUBLIC_AI_URL:-http://localhost:8000}
+      NEXT_PUBLIC_AI_API_URL: ${NEXT_PUBLIC_AI_API_URL:-http://localhost:8000}
       NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8000}
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+      NEXT_PUBLIC_APPLE_CLIENT_ID: ${NEXT_PUBLIC_APPLE_CLIENT_ID:-}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
@@ -144,6 +169,31 @@ services:
       - python-ai
     profiles:
       - production
+    networks:
+      - aigympro-network
+
+  turn:
+    image: coturn/coturn:latest
+    container_name: aigympro-turn
+    restart: unless-stopped
+    command:
+      - -n
+      - --log-file=stdout
+      - --fingerprint
+      - --realm=${TURN_REALM:-aigympro}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-CHANGE_ME_TURN_SECRET}
+      - --no-multicast-peers
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --listening-port=${TURN_PORT:-3478}
+      - --min-port=${TURN_MIN_PORT:-49160}
+      - --max-port=${TURN_MAX_PORT:-49200}
+    ports:
+      - "${TURN_PORT:-3478}:3478/udp"
+      - "${TURN_PORT:-3478}:3478/tcp"
+      - "${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
     networks:
       - aigympro-network
 

@@ -75,7 +75,7 @@ AI-powered fitness training platform with real-time exercise analysis, workout t
 
 - Node.js 18+ & npm
 - Java 17+
-- Python 3.12+
+- Python 3.11+
 - PostgreSQL 16
 - Docker & Docker Compose (optional)
 
@@ -358,7 +358,7 @@ See `.env.example` files in each directory for full configuration options.
 
 ### Python AI
 - **Framework**: FastAPI
-- **Language**: Python 3.12
+- **Language**: Python 3.11+
 - **Pose**: MediaPipe
 - **WebSocket**: Socket.IO
 - **Server**: Uvicorn

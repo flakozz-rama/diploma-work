@@ -14,10 +14,11 @@ import {
 } from "../ui/select";
 import { Camera, Video, StopCircle, Activity, AlertCircle, Maximize, Minimize, ChevronRight, Check } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { aiServiceApi, workoutsApi, sessionsApi } from "@/lib/api";
+import { aiServiceApi, workoutsApi, sessionsApi, exerciseAnalysesApi } from "@/lib/api";
 import { isMobileDevice } from "@/lib/utils/platform";
 import { toast } from "sonner";
 import type { WorkoutPlanResponse, SessionResponse, WorkoutExerciseDto } from "@/types/api";
+import type { ExerciseRecommendationResponse } from "@/lib/api/exercise-analyses";
 
 const EXERCISE_TYPES = [
   { value: "squat", label: "Squats" },
@@ -137,6 +138,9 @@ export function AICamera() {
   const [facingFeedback, setFacingFeedback] = useState<string>("");
   const [adaptiveAdjustments, setAdaptiveAdjustments] = useState<AdaptiveAdjustment[]>([]);
   const [sessionRecommendations, setSessionRecommendations] = useState<string[]>([]);
+  const [exerciseRecommendations, setExerciseRecommendations] = useState<Record<string, ExerciseRecommendationResponse>>({});
+  const [useAiTarget, setUseAiTarget] = useState(true);
+  const [aiTargetReps, setAiTargetReps] = useState<number | null>(null);
 
   // Workout Session Mode
   const [workoutSession, setWorkoutSession] = useState<SessionResponse | null>(null);
@@ -148,6 +152,21 @@ export function AICamera() {
     EXERCISE_FRAMING[selectedExercise as keyof typeof EXERCISE_FRAMING] ?? EXERCISE_FRAMING.squat;
   const isCalibrating = workflowState === "calibrating";
   const isAnalyzing = workflowState === "analyzing";
+
+  const parseRepMultiplierFromAdjustments = (adjustments: any[]): number | null => {
+    for (const adj of adjustments) {
+      const category = String(adj?.category ?? "").toLowerCase();
+      if (category !== "load") continue;
+      const action = String(adj?.action ?? "").toLowerCase();
+      const m = action.match(/(\d+)\s*%/);
+      if (!m) continue;
+      const pct = Number(m[1]);
+      if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) continue;
+      if (action.includes("reduce")) return 1 - pct / 100;
+      if (action.includes("increase")) return 1 + pct / 100;
+    }
+    return null;
+  };
 
   const { isConnected, lastMessage, connect, disconnect, sendFrame, endSession } =
     useWebSocket({
@@ -171,6 +190,22 @@ export function AICamera() {
       },
       onError: (error) => toast.error(`Connection error`),
     });
+
+  useEffect(() => {
+    const loadRecommendations = async () => {
+      try {
+        const list = await exerciseAnalysesApi.listRecommendations();
+        const map: Record<string, ExerciseRecommendationResponse> = {};
+        for (const item of list) {
+          map[String(item.exerciseType).toLowerCase()] = item;
+        }
+        setExerciseRecommendations(map);
+      } catch (error) {
+        console.error("Failed to load exercise recommendations:", error);
+      }
+    };
+    void loadRecommendations();
+  }, []);
 
   // Load workout session from URL params
   useEffect(() => {
@@ -487,6 +522,33 @@ export function AICamera() {
     if (!workoutPlan || !workoutPlan.exercises) return null;
     return workoutPlan.exercises[currentExerciseIndex] || null;
   }, [workoutPlan, currentExerciseIndex]);
+
+  const getTargetReps = useCallback((): number => {
+    const currentExercise = getCurrentExercise();
+    if (!currentExercise) return 0;
+    if (useAiTarget && aiTargetReps != null) return aiTargetReps;
+    return currentExercise.reps;
+  }, [aiTargetReps, getCurrentExercise, useAiTarget]);
+
+  useEffect(() => {
+    const currentExercise = getCurrentExercise();
+    if (!currentExercise) {
+      setAiTargetReps(null);
+      return;
+    }
+
+    const rec = exerciseRecommendations[String(currentExercise.exerciseType).toLowerCase()];
+    const adjustments = Array.isArray((rec as any)?.adjustments) ? (rec as any).adjustments : [];
+    const multiplier = parseRepMultiplierFromAdjustments(adjustments);
+    if (multiplier == null) {
+      setAiTargetReps(null);
+      return;
+    }
+
+    const suggested = Math.max(1, Math.round(currentExercise.reps * multiplier));
+    setAiTargetReps(suggested);
+    setUseAiTarget(true);
+  }, [exerciseRecommendations, getCurrentExercise]);
 
   // Complete current set and move to next
   const completeCurrentSet = useCallback(async () => {
@@ -867,7 +929,8 @@ export function AICamera() {
         );
 
         const currentExercise = getCurrentExercise();
-        if (workoutSession && currentExercise && newRepCount >= currentExercise.reps) {
+        const targetReps = getTargetReps();
+        if (workoutSession && currentExercise && targetReps > 0 && newRepCount >= targetReps) {
           const setKey = `${currentExercise.id}-${currentSetNumber}`;
           if (!completedSets.has(setKey)) {
             completeCurrentSet();
@@ -877,6 +940,28 @@ export function AICamera() {
     } else if (lastMessage.type === "session_end") {
       setSessionRecommendations(lastMessage.summary.recommendations ?? []);
       setAdaptiveAdjustments(lastMessage.summary.adjustments ?? []);
+      if (workoutSession && sessionPurposeRef.current === "analysis") {
+        try {
+          const avgQuality = Math.round(
+            lastMessage.summary.average_quality ??
+              lastMessage.summary.average_quality_score ??
+              0,
+          );
+          void exerciseAnalysesApi
+            .submitForSession(workoutSession.id, {
+              exerciseType: selectedExercise,
+              totalReps: lastMessage.summary.total_reps ?? 0,
+              averageQuality: Number.isFinite(avgQuality) ? avgQuality : null,
+              durationSeconds: lastMessage.summary.duration_seconds ?? null,
+              analysisData: lastMessage.summary,
+            })
+            .catch((error) => {
+              console.error("Failed to save exercise analysis:", error);
+            });
+        } catch (error) {
+          console.error("Failed to save exercise analysis:", error);
+        }
+      }
       toast.success(
         `Session complete! Total reps: ${lastMessage.summary.total_reps}, Avg quality: ${Math.round(lastMessage.summary.average_quality ?? lastMessage.summary.average_quality_score ?? 0)}%`
       );
@@ -893,7 +978,7 @@ export function AICamera() {
         toast.error(`${lastMessage.code}: ${lastMessage.message}`);
       }
     }
-  }, [lastMessage, drawSkeleton, analyzeBodyPosition, workoutSession, getCurrentExercise, currentSetNumber, completedSets, completeCurrentSet, getFacingFeedback, isFacingValid, teardownSession, buildAdaptiveAdjustments, bodyPositionFeedback]);
+  }, [lastMessage, drawSkeleton, analyzeBodyPosition, workoutSession, getCurrentExercise, currentSetNumber, completedSets, completeCurrentSet, getFacingFeedback, isFacingValid, teardownSession, buildAdaptiveAdjustments, bodyPositionFeedback, selectedExercise]);
 
   // Fullscreen toggle
   const toggleFullscreen = async () => {
@@ -1272,9 +1357,23 @@ export function AICamera() {
                       <div className="flex justify-between">
                         <span>Set {currentSetNumber} of {getCurrentExercise()!.sets}</span>
                         <span className="font-semibold">
-                          {repCount} / {getCurrentExercise()!.reps} reps
+                          {repCount} / {getTargetReps()} reps
                         </span>
                       </div>
+                      {aiTargetReps != null && (
+                        <div className="flex items-center justify-between mt-2">
+                          <span className="text-xs text-blue-700">
+                            Planned: {getCurrentExercise()!.reps} • AI: {aiTargetReps}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setUseAiTarget((prev) => !prev)}
+                          >
+                            {useAiTarget ? "Using AI" : "Use AI"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

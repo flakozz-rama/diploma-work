@@ -13,17 +13,14 @@ async def lifespan(app: FastAPI):
     """Application lifespan manager for startup/shutdown."""
     logger.info("Starting AI Gym Pro Pose Analysis Service...")
 
-    # Initialize pose backend
-    if settings.pose_backend == "mediapipe":
-        from app.pose.mediapipe_backend import MediaPipePoseBackend
+    # Initialize pose backend (MediaPipe)
+    from app.pose.mediapipe_backend import MediaPipePoseBackend
 
-        pose_backend = MediaPipePoseBackend(
-            model_complexity=settings.pose_model_complexity,
-            min_detection_confidence=settings.pose_min_detection_confidence,
-            min_tracking_confidence=settings.pose_min_tracking_confidence,
-        )
-    else:
-        raise ValueError(f"Unknown pose backend: {settings.pose_backend}")
+    pose_backend = MediaPipePoseBackend(
+        model_complexity=settings.pose_model_complexity,
+        min_detection_confidence=settings.pose_min_detection_confidence,
+        min_tracking_confidence=settings.pose_min_tracking_confidence,
+    )
 
     set_pose_backend(pose_backend)
     logger.info(f"Pose backend initialized: {settings.pose_backend}")

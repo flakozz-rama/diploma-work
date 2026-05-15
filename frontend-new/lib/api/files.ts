@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { FileUploadResponse, PresignedUrlResponse } from '@/types/api';
+import type { FileUploadResponse, ImageResizeRequest, PresignedUrlResponse } from '@/types/api';
 
 export const filesApi = {
   upload: async (file: File, category = "misc"): Promise<FileUploadResponse> => {
@@ -41,6 +41,11 @@ export const filesApi = {
 
   createPresignedDownload: async (key: string): Promise<PresignedUrlResponse> => {
     const response = await apiClient.get('/api/files/presign-download', { params: { key } });
+    return response.data;
+  },
+
+  createImageVariant: async (data: ImageResizeRequest): Promise<FileUploadResponse> => {
+    const response = await apiClient.post('/api/files/image/resize', data);
     return response.data;
   },
 };

@@ -77,9 +77,15 @@ public class SecurityConfig {
                 .requestMatchers(
                         "/auth/register",
                         "/auth/login",
+                        "/auth/oauth/**",
                         "/auth/refresh",
-                        "/auth/logout"
+                        "/auth/logout",
+                        "/auth/forgot-password",
+                        "/auth/reset-password"
                 ).permitAll()
+
+                // websocket endpoints (auth is handled by handshake interceptor)
+                .requestMatchers("/ws/**").permitAll()
 
                 // swagger / openapi
                 .requestMatchers(

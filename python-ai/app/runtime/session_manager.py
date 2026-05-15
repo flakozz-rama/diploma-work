@@ -4,9 +4,11 @@ from uuid import UUID
 
 from loguru import logger
 
+from app.config import settings
 from app.logic.exercises.base import BaseExerciseAnalyzer
 from app.logic.registry import ExerciseRegistry
 from app.pose.backend import PoseBackend
+from app.pose.smoothing import LandmarkSmoother, OneEuroFilterParams
 from app.runtime.session_state import SessionState
 from app.schemas import (
     ExerciseAdjustment,
@@ -75,6 +77,18 @@ class SessionManager:
             exercise_type=exercise_type,
             user_id=user_id,
         )
+
+        # Configure smoothing based on settings (overrides SessionState default).
+        if settings.smoothing_enabled:
+            session.smoother = LandmarkSmoother(
+                params=OneEuroFilterParams(
+                    min_cutoff=settings.smoothing_min_cutoff,
+                    beta=settings.smoothing_beta,
+                    d_cutoff=settings.smoothing_d_cutoff,
+                )
+            )
+        else:
+            session.smoother = None
 
         # Create analyzer
         session.analyzer = self._exercise_registry.get_analyzer(exercise_type)

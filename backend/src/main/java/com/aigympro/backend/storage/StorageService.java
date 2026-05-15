@@ -5,16 +5,26 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -107,6 +117,124 @@ public class StorageService {
 
         String url = s3Presigner.presignGetObject(presignRequest).url().toString();
         return new PresignedUrlResponse(key, url, publicBaseUrl + "/" + key, presignedExpirySeconds);
+    }
+
+    public FileUploadResponse createImageVariant(String key, Integer maxWidth, Integer maxHeight, boolean force) {
+        if (key == null || key.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key is required");
+        }
+        if ((maxWidth == null || maxWidth <= 0) && (maxHeight == null || maxHeight <= 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "maxWidth or maxHeight is required");
+        }
+
+        ensureBucketExists();
+
+        String extension = extractExtension(key).toLowerCase(Locale.ROOT);
+        boolean png = ".png".equals(extension);
+        boolean jpeg = ".jpg".equals(extension) || ".jpeg".equals(extension);
+        if (!png && !jpeg) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported image type (png/jpg only)");
+        }
+
+        String outputExt = png ? ".png" : ".jpg";
+        String outputContentType = png ? "image/png" : "image/jpeg";
+
+        String baseKey = key.substring(0, key.length() - extension.length());
+        String w = (maxWidth != null && maxWidth > 0) ? String.valueOf(maxWidth) : "auto";
+        String h = (maxHeight != null && maxHeight > 0) ? String.valueOf(maxHeight) : "auto";
+        String variantKey = baseKey + "/variants/fit_" + w + "x" + h + outputExt;
+
+        if (!force) {
+            try {
+                s3Client.headObject(HeadObjectRequest.builder().bucket(bucket).key(variantKey).build());
+                return new FileUploadResponse(variantKey, publicBaseUrl + "/" + variantKey, outputContentType, 0);
+            } catch (RuntimeException ignored) {
+                // Variant does not exist.
+            }
+        }
+
+        ResponseBytes<GetObjectResponse> objectBytes;
+        try {
+            objectBytes = s3Client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Source image not found");
+        }
+
+        BufferedImage input;
+        try {
+            input = ImageIO.read(new ByteArrayInputStream(objectBytes.asByteArray()));
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image");
+        }
+        if (input == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image");
+        }
+
+        int targetWidth;
+        int targetHeight;
+        int inW = input.getWidth();
+        int inH = input.getHeight();
+
+        if (maxWidth != null && maxWidth > 0 && maxHeight != null && maxHeight > 0) {
+            double ratio = Math.min((double) maxWidth / inW, (double) maxHeight / inH);
+            ratio = Math.min(1.0, ratio);
+            targetWidth = Math.max(1, (int) Math.round(inW * ratio));
+            targetHeight = Math.max(1, (int) Math.round(inH * ratio));
+        } else if (maxWidth != null && maxWidth > 0) {
+            double ratio = Math.min(1.0, (double) maxWidth / inW);
+            targetWidth = Math.max(1, (int) Math.round(inW * ratio));
+            targetHeight = Math.max(1, (int) Math.round(inH * ratio));
+        } else {
+            double ratio = Math.min(1.0, (double) maxHeight / inH);
+            targetWidth = Math.max(1, (int) Math.round(inW * ratio));
+            targetHeight = Math.max(1, (int) Math.round(inH * ratio));
+        }
+
+        BufferedImage output = new BufferedImage(
+            targetWidth,
+            targetHeight,
+            png ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB
+        );
+
+        Graphics2D g2 = output.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.drawImage(input, 0, 0, targetWidth, targetHeight, null);
+        g2.dispose();
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try {
+            boolean wrote = ImageIO.write(output, png ? "png" : "jpeg", baos);
+            if (!wrote) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image format not supported");
+            }
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to resize image");
+        }
+        byte[] bytes = baos.toByteArray();
+
+        PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+            .bucket(bucket)
+            .key(variantKey)
+            .contentType(outputContentType)
+            .cacheControl("public, max-age=31536000, immutable")
+            .build();
+        s3Client.putObject(putObjectRequest, RequestBody.fromBytes(bytes));
+
+        return new FileUploadResponse(variantKey, publicBaseUrl + "/" + variantKey, outputContentType, bytes.length);
+    }
+
+    public void deleteObject(String key) {
+        if (key == null || key.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key is required");
+        }
+        ensureBucketExists();
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to delete object");
+        }
     }
 
     private void ensureBucketExists() {

@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -17,8 +17,8 @@ class SessionState:
     user_id: UUID | None = None
 
     # Timing
-    created_at: datetime = field(default_factory=datetime.utcnow)
-    last_activity: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    last_activity: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     # Status
     status: Literal["active", "paused", "completed"] = "active"
@@ -43,11 +43,11 @@ class SessionState:
 
     def update_activity(self) -> None:
         """Update last activity timestamp."""
-        self.last_activity = datetime.utcnow()
+        self.last_activity = datetime.now(timezone.utc)
 
     def is_expired(self, timeout_seconds: int) -> bool:
         """Check if session has expired."""
-        elapsed = (datetime.utcnow() - self.last_activity).total_seconds()
+        elapsed = (datetime.now(timezone.utc) - self.last_activity).total_seconds()
         return elapsed > timeout_seconds
 
     @property

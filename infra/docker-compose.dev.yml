@@ -50,6 +50,29 @@ services:
     depends_on:
       - postgres
 
+  turn:
+    image: coturn/coturn:latest
+    container_name: aigympro-turn-dev
+    restart: unless-stopped
+    command:
+      - -n
+      - --log-file=stdout
+      - --fingerprint
+      - --realm=${TURN_REALM:-aigympro}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-CHANGE_ME_TURN_SECRET}
+      - --no-multicast-peers
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --listening-port=${TURN_PORT:-3478}
+      - --min-port=${TURN_MIN_PORT:-49160}
+      - --max-port=${TURN_MAX_PORT:-49200}
+    ports:
+      - "${TURN_PORT:-3478}:3478/udp"
+      - "${TURN_PORT:-3478}:3478/tcp"
+      - "${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
+
 volumes:
   postgres_data_dev:
   redis_data_dev:

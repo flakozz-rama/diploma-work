@@ -61,6 +61,20 @@ public class AuthController {
         return authResponse;
     }
 
+    @PostMapping("/oauth/google")
+    public AuthResponse googleOAuth(@Valid @RequestBody GoogleOAuthRequest req, HttpServletResponse response) {
+        AuthResponse authResponse = service.loginWithGoogle(req);
+        setAuthCookies(response, authResponse);
+        return authResponse;
+    }
+
+    @PostMapping("/oauth/apple")
+    public AuthResponse appleOAuth(@Valid @RequestBody AppleOAuthRequest req, HttpServletResponse response) {
+        AuthResponse authResponse = service.loginWithApple(req);
+        setAuthCookies(response, authResponse);
+        return authResponse;
+    }
+
     @Operation(summary = "Refresh token", description = "Get new access token using refresh token")
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Token refreshed successfully",
@@ -108,6 +122,17 @@ public class AuthController {
             service.logout(refreshToken);
         }
         clearAuthCookies(response);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/forgot-password")
+    public ForgotPasswordResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
+        return service.forgotPassword(req);
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        service.resetPassword(req);
         return ResponseEntity.noContent().build();
     }
 

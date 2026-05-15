@@ -1,0 +1,30 @@
+global:
+  domain: app.example.com
+
+secrets:
+  jwtSecret: "REPLACE_WITH_BASE64"
+  postgresPassword: "REPLACE_WITH_POSTGRES_PASSWORD"
+  minioRootPassword: "REPLACE_WITH_MINIO_PASSWORD"
+  turnSecret: "REPLACE_WITH_TURN_SECRET"
+  openaiApiKey: ""
+  mailgunApiKey: ""
+  onesignalRestApiKey: ""
+
+frontend:
+  image: ghcr.io/owner/aigympro-frontend:main
+
+backend:
+  image: ghcr.io/owner/aigympro-backend:main
+  env:
+    SPRING_PROFILES_ACTIVE: prod
+    CORS_ALLOWED_ORIGIN_PATTERNS: https://app.example.com
+    TURN_HOST: "turn.app.example.com"
+    APP_PUBLIC_BASE_URL: https://app.example.com
+
+pythonAi:
+  image: ghcr.io/owner/aigympro-python-ai:main
+  env:
+    CORS_ORIGINS: https://app.example.com
+
+turn:
+  enabled: true

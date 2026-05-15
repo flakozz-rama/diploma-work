@@ -25,7 +25,14 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { adminApi } from "@/lib/api";
-import type { AdminConsultationResponse, AdminNutritionPlanResponse, AdminUserResponse, AdminWorkoutResponse } from "@/types/api";
+import type {
+  AdminConsultationMessageResponse,
+  AdminConsultationResponse,
+  AdminNutritionDiaryEntryResponse,
+  AdminNutritionPlanResponse,
+  AdminUserResponse,
+  AdminWorkoutResponse,
+} from "@/types/api";
 import { LoadingSpinner } from "../ui/loading-spinner";
 import { toast } from "sonner";
 
@@ -33,7 +40,11 @@ export function AdminPanel() {
   const [users, setUsers] = useState<AdminUserResponse[]>([]);
   const [workouts, setWorkouts] = useState<AdminWorkoutResponse[]>([]);
   const [consultations, setConsultations] = useState<AdminConsultationResponse[]>([]);
+  const [selectedConsultationId, setSelectedConsultationId] = useState<string | null>(null);
+  const [consultationMessages, setConsultationMessages] = useState<AdminConsultationMessageResponse[]>([]);
+  const [consultationMessagesLoading, setConsultationMessagesLoading] = useState(false);
   const [nutritionPlans, setNutritionPlans] = useState<AdminNutritionPlanResponse[]>([]);
+  const [nutritionDiary, setNutritionDiary] = useState<AdminNutritionDiaryEntryResponse[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -41,16 +52,19 @@ export function AdminPanel() {
     const loadData = async () => {
       try {
         setLoading(true);
-        const [usersData, workoutsData, consultationsData, nutritionPlansData] = await Promise.all([
+        const [usersData, workoutsData, consultationsData, nutritionPlansData, diaryData] = await Promise.all([
           adminApi.getUsers(),
           adminApi.getWorkouts(),
           adminApi.getConsultations(),
           adminApi.getNutritionPlans(),
+          adminApi.getNutritionDiary(),
         ]);
         setUsers(usersData);
         setWorkouts(workoutsData);
         setConsultations(consultationsData);
+        setSelectedConsultationId((current) => current ?? consultationsData[0]?.id ?? null);
         setNutritionPlans(nutritionPlansData);
+        setNutritionDiary(diaryData);
       } catch (error) {
         console.error("Failed to load admin data:", error);
         toast.error("Failed to load admin data");
@@ -61,6 +75,27 @@ export function AdminPanel() {
 
     loadData();
   }, []);
+
+  useEffect(() => {
+    const loadMessages = async () => {
+      if (!selectedConsultationId) {
+        setConsultationMessages([]);
+        return;
+      }
+      try {
+        setConsultationMessagesLoading(true);
+        const messages = await adminApi.getConsultationMessages(selectedConsultationId);
+        setConsultationMessages(messages);
+      } catch (error) {
+        console.error("Failed to load consultation messages:", error);
+        toast.error("Failed to load consultation messages");
+      } finally {
+        setConsultationMessagesLoading(false);
+      }
+    };
+
+    void loadMessages();
+  }, [selectedConsultationId]);
 
   const filteredUsers = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -113,6 +148,12 @@ export function AdminPanel() {
       console.error("Failed to delete workout:", error);
       toast.error("Failed to delete workout");
     }
+  };
+
+  const refreshConsultationMessages = async () => {
+    if (!selectedConsultationId) return;
+    const messages = await adminApi.getConsultationMessages(selectedConsultationId);
+    setConsultationMessages(messages);
   };
 
   if (loading) {
@@ -351,53 +392,130 @@ export function AdminPanel() {
         </TabsContent>
 
         <TabsContent value="consultations" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Consultation Moderation</CardTitle>
-              <CardDescription>Admin oversight for consultation workflow and statuses</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Requester</TableHead>
-                    <TableHead>Goal</TableHead>
-                    <TableHead>Assigned</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Created</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {consultations.map((consultation) => (
-                    <TableRow key={consultation.id}>
-                      <TableCell>
-                        <div className="font-medium">{consultation.requesterName}</div>
-                        <div className="text-xs text-[#64748B]">{consultation.requesterEmail}</div>
-                      </TableCell>
-                      <TableCell>{consultation.goal}</TableCell>
-                      <TableCell>{consultation.assignedUserName || consultation.assignedRole}</TableCell>
-                      <TableCell>
-                        <Select value={consultation.status} onValueChange={async (value) => {
-                          const updated = await adminApi.updateConsultationStatus(consultation.id, value);
-                          setConsultations((current) => current.map((item) => item.id === updated.id ? updated : item));
-                        }}>
-                          <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="PENDING">PENDING</SelectItem>
-                            <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
-                            <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
-                            <SelectItem value="RESOLVED">RESOLVED</SelectItem>
-                            <SelectItem value="CANCELLED">CANCELLED</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>{new Date(consultation.createdAt).toLocaleDateString()}</TableCell>
+          <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+            <Card>
+              <CardHeader>
+                <CardTitle>Consultation Moderation</CardTitle>
+                <CardDescription>Admin oversight for consultation workflow, statuses, and message content</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Requester</TableHead>
+                      <TableHead>Goal</TableHead>
+                      <TableHead>Assigned</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Created</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {consultations.map((consultation) => (
+                      <TableRow
+                        key={consultation.id}
+                        className={consultation.id === selectedConsultationId ? "bg-[#F8FAFC]" : undefined}
+                        onClick={() => setSelectedConsultationId(consultation.id)}
+                      >
+                        <TableCell>
+                          <div className="font-medium">{consultation.requesterName}</div>
+                          <div className="text-xs text-[#64748B]">{consultation.requesterEmail}</div>
+                        </TableCell>
+                        <TableCell>{consultation.goal}</TableCell>
+                        <TableCell>{consultation.assignedUserName || consultation.assignedRole}</TableCell>
+                        <TableCell>
+                          <Select value={consultation.status} onValueChange={async (value) => {
+                            const updated = await adminApi.updateConsultationStatus(consultation.id, value);
+                            setConsultations((current) => current.map((item) => item.id === updated.id ? updated : item));
+                          }}>
+                            <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="PENDING">PENDING</SelectItem>
+                              <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
+                              <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
+                              <SelectItem value="RESOLVED">RESOLVED</SelectItem>
+                              <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>{new Date(consultation.createdAt).toLocaleDateString()}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+
+            <Card className="h-fit">
+              <CardHeader>
+                <CardTitle className="text-lg">Messages</CardTitle>
+                <CardDescription>{selectedConsultationId ? `Consultation ${selectedConsultationId.slice(0, 8)}` : "Select a consultation"}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {consultationMessagesLoading ? (
+                  <p className="text-sm text-[#64748B]">Loading messages...</p>
+                ) : consultationMessages.length === 0 ? (
+                  <p className="text-sm text-[#64748B]">No messages.</p>
+                ) : (
+                  <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-xl border p-3">
+                    {consultationMessages.map((msg) => (
+                      <div key={msg.id} className="rounded-xl border bg-white p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="text-sm font-medium">{msg.authorName} <span className="text-xs text-[#64748B]">({msg.authorRole})</span></div>
+                            <div className="text-xs text-[#64748B]">{new Date(msg.createdAt).toLocaleString()}</div>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-[#EF4444] border-[#EF4444] hover:bg-[#EF4444]/10"
+                              onClick={async () => {
+                                await adminApi.deleteConsultationMessage(msg.id, false);
+                                await refreshConsultationMessages();
+                                toast.success("Message deleted");
+                              }}
+                            >
+                              Delete
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-[#EF4444] border-[#EF4444] hover:bg-[#EF4444]/10"
+                              onClick={async () => {
+                                await adminApi.deleteConsultationMessage(msg.id, true);
+                                await refreshConsultationMessages();
+                                toast.success("Message + attachment deleted");
+                              }}
+                            >
+                              Delete + file
+                            </Button>
+                          </div>
+                        </div>
+                        {msg.messageText ? <div className="mt-2 text-sm">{msg.messageText}</div> : null}
+                        {msg.attachmentUrl ? (
+                          <div className="mt-2 flex items-center justify-between gap-3">
+                            <a className="text-xs underline text-[#2563EB]" href={msg.attachmentUrl} target="_blank" rel="noreferrer">Open attachment</a>
+                            {msg.attachmentKey ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={async () => {
+                                  await adminApi.deleteFileByKey(msg.attachmentKey!);
+                                  toast.success("File deleted");
+                                }}
+                              >
+                                Delete file
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
 
         <TabsContent value="nutrition" className="space-y-6">
@@ -433,6 +551,52 @@ export function AdminPanel() {
                         <Button variant="outline" size="sm" onClick={async () => {
                           await adminApi.deleteNutritionPlan(plan.id);
                           setNutritionPlans((current) => current.filter((item) => item.id !== plan.id));
+                        }}>
+                          Delete
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Nutrition Diary Moderation</CardTitle>
+              <CardDescription>Inspect diary entries across users and remove invalid or spam data</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>User</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Meal</TableHead>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Macros</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {nutritionDiary.map((entry) => (
+                    <TableRow key={entry.id}>
+                      <TableCell>
+                        <div className="font-medium">{entry.userName}</div>
+                        <div className="text-xs text-[#64748B]">{entry.userEmail}</div>
+                      </TableCell>
+                      <TableCell>{new Date(entry.entryDate).toLocaleDateString()}</TableCell>
+                      <TableCell className="uppercase text-xs">{entry.mealType}</TableCell>
+                      <TableCell>{entry.title}</TableCell>
+                      <TableCell>{entry.calories} kcal • {entry.protein}/{entry.carbs}/{entry.fats}</TableCell>
+                      <TableCell>{new Date(entry.createdAt).toLocaleDateString()}</TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="outline" size="sm" onClick={async () => {
+                          await adminApi.deleteNutritionDiaryEntry(entry.id);
+                          setNutritionDiary((current) => current.filter((item) => item.id !== entry.id));
+                          toast.success("Diary entry deleted");
                         }}>
                           Delete
                         </Button>

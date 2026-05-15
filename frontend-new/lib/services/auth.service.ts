@@ -13,9 +13,21 @@ export interface LoginRequest {
   password: string;
 }
 
+export interface GoogleOAuthRequest {
+  idToken: string;
+}
+
+export interface AppleOAuthRequest {
+  identityToken: string;
+}
+
 export interface AuthResponse {
   accessToken: string;
   refreshToken: string;
+}
+
+export interface ForgotPasswordResponse {
+  resetToken: string | null;
 }
 
 export interface UserInfo {
@@ -74,6 +86,18 @@ export const authService = {
     return response.data;
   },
 
+  async loginWithGoogle(data: GoogleOAuthRequest): Promise<AuthResponse> {
+    const response = await api.post<AuthResponse>('/auth/oauth/google', data);
+    await saveTokens(response.data);
+    return response.data;
+  },
+
+  async loginWithApple(data: AppleOAuthRequest): Promise<AuthResponse> {
+    const response = await api.post<AuthResponse>('/auth/oauth/apple', data);
+    await saveTokens(response.data);
+    return response.data;
+  },
+
   async logout(): Promise<void> {
     try {
       // Try to call backend logout endpoint
@@ -82,6 +106,15 @@ export const authService = {
       // Always clear local tokens
       await clearTokens();
     }
+  },
+
+  async forgotPassword(email: string): Promise<ForgotPasswordResponse> {
+    const response = await api.post<ForgotPasswordResponse>('/auth/forgot-password', { email });
+    return response.data;
+  },
+
+  async resetPassword(resetToken: string, newPassword: string): Promise<void> {
+    await api.post('/auth/reset-password', { resetToken, newPassword });
   },
 
   async me(): Promise<UserInfo> {

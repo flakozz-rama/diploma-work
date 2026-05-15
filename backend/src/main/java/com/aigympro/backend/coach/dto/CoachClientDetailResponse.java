@@ -2,6 +2,7 @@ package com.aigympro.backend.coach.dto;
 
 import com.aigympro.backend.consultation.dto.ConsultationResponse;
 import com.aigympro.backend.coach.dto.CoachClientNoteResponse;
+import com.aigympro.backend.coach.dto.CoachClientProgramResponse;
 import com.aigympro.backend.coach.dto.CoachClientTaskResponse;
 import com.aigympro.backend.nutrition.dto.NutritionPlanResponse;
 
@@ -14,6 +15,7 @@ public record CoachClientDetailResponse(
     List<ConsultationResponse> consultations,
     List<ClientWorkoutItem> recentWorkouts,
     List<NutritionPlanResponse> nutritionHistory,
+    List<CoachClientProgramResponse> programs,
     List<CoachClientNoteResponse> notes,
     List<CoachClientTaskResponse> tasks
 ) {

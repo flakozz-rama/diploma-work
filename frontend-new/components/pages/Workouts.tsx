@@ -7,15 +7,28 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Dumbbell, Target, Calendar, Play, CheckCircle } from "lucide-react";
 import { Progress } from "../ui/progress";
 import { Badge } from "../ui/badge";
-import { workoutsApi, sessionsApi } from "@/lib/api";
+import { workoutsApi, sessionsApi, exerciseAnalysesApi } from "@/lib/api";
+import type { ExerciseAnalysisResponse } from "@/lib/api/exercise-analyses";
 import type { WorkoutPlanResponse, SessionSummaryResponse } from "@/types/api";
 import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 
 export function Workouts() {
   const [workouts, setWorkouts] = useState<WorkoutPlanResponse[]>([]);
   const [history, setHistory] = useState<SessionSummaryResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('');
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisApplying, setAnalysisApplying] = useState(false);
+  const [analysisSessionId, setAnalysisSessionId] = useState<string | null>(null);
+  const [analyses, setAnalyses] = useState<ExerciseAnalysisResponse[]>([]);
 
   useEffect(() => {
     fetchWorkouts();
@@ -55,6 +68,36 @@ export function Workouts() {
     } catch (error) {
       console.error('Failed to start workout:', error);
       toast.error('Failed to start workout');
+    }
+  };
+
+  const openAnalysis = async (sessionId: string) => {
+    try {
+      setAnalysisSessionId(sessionId);
+      setAnalyses([]);
+      setAnalysisOpen(true);
+      setAnalysisLoading(true);
+      const data = await exerciseAnalysesApi.listForSession(sessionId);
+      setAnalyses(data);
+    } catch (error) {
+      console.error("Failed to load analyses:", error);
+      toast.error("Failed to load AI analysis");
+    } finally {
+      setAnalysisLoading(false);
+    }
+  };
+
+  const applyAnalysis = async (analysisId: string) => {
+    if (!analysisSessionId) return;
+    try {
+      setAnalysisApplying(true);
+      await exerciseAnalysesApi.applyAsRecommendation(analysisSessionId, analysisId);
+      toast.success("Applied for next workouts");
+    } catch (error) {
+      console.error("Failed to apply analysis:", error);
+      toast.error("Failed to apply");
+    } finally {
+      setAnalysisApplying(false);
     }
   };
 
@@ -239,7 +282,16 @@ export function Workouts() {
                             {session.completedSets}/{session.totalSets} sets • {session.totalReps} reps
                           </span>
                         </div>
-                        <div className="text-[#64748B]">{session.durationMinutes} min</div>
+                        <div className="flex items-center gap-2">
+                          <div className="text-[#64748B]">{session.durationMinutes} min</div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openAnalysis(session.id)}
+                          >
+                            View AI analysis
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </CardContent>
@@ -258,6 +310,91 @@ export function Workouts() {
           )}
         </TabsContent>
       </Tabs>
+
+      <Dialog open={analysisOpen} onOpenChange={setAnalysisOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>AI Analysis</DialogTitle>
+            <DialogDescription>
+              Session: {analysisSessionId ?? "-"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {analysisLoading ? (
+            <div className="text-sm text-muted-foreground">Loading...</div>
+          ) : analyses.length === 0 ? (
+            <div className="text-sm text-muted-foreground">No AI analysis saved for this session.</div>
+          ) : (
+            <div className="space-y-4">
+              {analyses.map((a) => {
+                const summary = (a.analysisData ?? {}) as any;
+                const adjustments: any[] = Array.isArray(summary.adjustments) ? summary.adjustments : [];
+                const recommendations: string[] = Array.isArray(summary.recommendations) ? summary.recommendations : [];
+                const avgQuality = summary.average_quality ?? summary.average_quality_score ?? a.averageQuality;
+                const totalReps = summary.total_reps ?? a.totalReps;
+
+                return (
+                  <Card key={a.id}>
+                    <CardHeader>
+                      <CardTitle className="text-base flex items-center justify-between">
+                        <span className="capitalize">{a.exerciseType}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {new Date(a.createdAt).toLocaleString()}
+                        </span>
+                      </CardTitle>
+                      <CardDescription>
+                        Total reps: {totalReps ?? 0} • Avg quality: {Math.round(avgQuality ?? 0)}%
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="flex justify-end">
+                        <Button
+                          size="sm"
+                          disabled={analysisApplying}
+                          onClick={() => applyAnalysis(a.id)}
+                        >
+                          Apply for next workouts
+                        </Button>
+                      </div>
+                      {adjustments.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-sm font-medium">Adjustments</div>
+                          <div className="space-y-2">
+                            {adjustments.map((adj, idx) => (
+                              <div key={idx} className="rounded-md border p-3">
+                                <div className="text-sm font-semibold">
+                                  {adj.title ?? adj.category ?? "Adjustment"}
+                                </div>
+                                {adj.description && (
+                                  <div className="text-sm text-muted-foreground">{adj.description}</div>
+                                )}
+                                {adj.action && (
+                                  <div className="text-sm mt-1">{adj.action}</div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {recommendations.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-sm font-medium">Recommendations</div>
+                          <ul className="list-disc pl-5 text-sm space-y-1">
+                            {recommendations.map((r, idx) => (
+                              <li key={idx}>{r}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

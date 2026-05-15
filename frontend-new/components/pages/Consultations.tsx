@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { DateRange } from "react-day-picker";
+import { addDays, endOfDay, format, startOfDay } from "date-fns";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
@@ -10,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Textarea } from "../ui/textarea";
 import { MessageSquare, Paperclip, Send, Users, Video } from "lucide-react";
 import { consultationsApi, filesApi, profileApi } from "@/lib/api";
+import { storage } from "@/lib/storage";
 import type {
   ConsultationActivityResponse,
   ConsultationMessageResponse,
@@ -17,6 +20,7 @@ import type {
   ConsultationSlotResponse,
 } from "@/types/api";
 import { toast } from "sonner";
+import { Calendar } from "../ui/calendar";
 
 const coachTypes = [
   { id: "fitness", title: "Fitness Coach", description: "Technique, exercise selection, and weekly structure." },
@@ -26,6 +30,7 @@ const coachTypes = [
 
 export function Consultations() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
   const [requests, setRequests] = useState<ConsultationResponse[]>([]);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConsultationMessageResponse[]>([]);
@@ -36,7 +41,13 @@ export function Consultations() {
   const [messageLoading, setMessageLoading] = useState(false);
   const [sendingMessage, setSendingMessage] = useState(false);
   const [bookingSlotId, setBookingSlotId] = useState<string | null>(null);
+  const [slotRange, setSlotRange] = useState<DateRange | undefined>({
+    from: new Date(),
+    to: addDays(new Date(), 6),
+  });
   const [messageText, setMessageText] = useState("");
+  const [attachmentThumbs, setAttachmentThumbs] = useState<Record<string, string>>({});
+  const [wsConnected, setWsConnected] = useState(false);
   const [email, setEmail] = useState("");
   const [formData, setFormData] = useState({
     coachType: "fitness",
@@ -68,6 +79,152 @@ export function Consultations() {
   }, []);
 
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) || null;
+  const videoRoomUrl = useMemo(() => {
+    if (!selectedRequestId || selectedRequest?.preferredFormat !== "video") return null;
+    return `/video-room/${selectedRequestId}`;
+  }, [selectedRequestId, selectedRequest?.preferredFormat]);
+
+  const loadSlots = useCallback(async () => {
+    if (!selectedRequest) return;
+    try {
+      const from = slotRange?.from ? startOfDay(slotRange.from).toISOString() : undefined;
+      const to = slotRange?.to ? endOfDay(slotRange.to).toISOString() : undefined;
+      const items = await consultationsApi.getSlots({
+        coachType: selectedRequest.coachType,
+        from,
+        to,
+      });
+      setSlots(items);
+    } catch (error) {
+      console.error("Failed to load slots:", error);
+      toast.error("Failed to load slots");
+    }
+  }, [selectedRequest, slotRange]);
+
+  useEffect(() => {
+    void loadSlots();
+  }, [loadSlots]);
+
+  const disconnectWs = useCallback(() => {
+    if (wsRef.current) {
+      try {
+        wsRef.current.close(1000, "disconnect");
+      } catch (error) {
+        // ignore
+      }
+      wsRef.current = null;
+    }
+    setWsConnected(false);
+  }, []);
+
+  const connectWs = useCallback((consultationId: string) => {
+    disconnectWs();
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const wsBase = apiUrl.replace(/^http/i, "ws");
+      let token: string | null = null;
+      try {
+        const stored = storage.getItemSync("auth_tokens");
+        if (stored) {
+          const tokens = JSON.parse(stored);
+          token = tokens?.accessToken || null;
+        }
+      } catch (error) {
+        // ignore
+      }
+      const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
+      const ws = new WebSocket(`${wsBase}/ws/consultations/${consultationId}${tokenParam}`);
+      ws.onopen = () => setWsConnected(true);
+      ws.onclose = () => setWsConnected(false);
+      ws.onerror = () => setWsConnected(false);
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "history" && Array.isArray(data.messages)) {
+            setMessages(data.messages);
+          }
+          if (data.type === "message" && data.message) {
+            setMessages((current) => [...current, data.message]);
+          }
+        } catch (error) {
+          console.error("Failed to parse WS message:", error);
+        }
+      };
+      wsRef.current = ws;
+    } catch (error) {
+      console.error("Failed to connect WS:", error);
+    }
+  }, [disconnectWs]);
+
+  const handleCancelBooking = async () => {
+    if (!selectedRequest) return;
+    try {
+      setSubmitting(true);
+      const updated = await consultationsApi.cancelBooking(selectedRequest.id);
+      setRequests((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success("Booking cancelled.");
+      await loadSlots();
+    } catch (error) {
+      console.error("Failed to cancel booking:", error);
+      toast.error("Failed to cancel booking");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDownloadIcs = async () => {
+    if (!selectedRequest) return;
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const response = await fetch(`${apiUrl}/api/consultations/${selectedRequest.id}/invite.ics`, {
+        credentials: "include",
+        headers: {
+          ...(storage.getItemSync("auth_tokens")
+            ? { Authorization: `Bearer ${JSON.parse(storage.getItemSync("auth_tokens") || "{}")?.accessToken || ""}` }
+            : {}),
+        },
+      });
+      if (!response.ok) throw new Error("Failed to fetch invite");
+      const text = await response.text();
+      const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `consultation-${selectedRequest.id}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Failed to download ICS:", error);
+      toast.error("Failed to download calendar invite");
+    }
+  };
+
+  useEffect(() => {
+    const loadThumbs = async () => {
+      const keys = messages
+        .map((msg) => msg.attachmentKey)
+        .filter((key): key is string => Boolean(key))
+        .filter((key) => /\.(png|jpe?g)$/i.test(key))
+        .filter((key) => !attachmentThumbs[key]);
+
+      if (keys.length === 0) return;
+
+      await Promise.all(
+        keys.slice(0, 8).map(async (key) => {
+          try {
+            const variant = await filesApi.createImageVariant({ key, maxWidth: 720, maxHeight: 720 });
+            setAttachmentThumbs((current) => ({ ...current, [key]: variant.url }));
+          } catch (error) {
+            console.error("Failed to create attachment thumbnail:", error);
+          }
+        }),
+      );
+    };
+
+    void loadThumbs();
+  }, [messages, attachmentThumbs]);
 
   useEffect(() => {
     const loadDetails = async () => {
@@ -75,6 +232,7 @@ export function Consultations() {
         setMessages([]);
         setActivity([]);
         setSlots([]);
+        disconnectWs();
         return;
       }
 
@@ -88,6 +246,11 @@ export function Consultations() {
         setMessages(messageData);
         setActivity(activityData);
         setSlots(slotData.filter((slot) => slot.preferredFormat === selectedRequest.preferredFormat || selectedRequest.preferredFormat === "chat"));
+        if (selectedRequest.preferredFormat === "chat") {
+          connectWs(selectedRequestId);
+        } else {
+          disconnectWs();
+        }
       } catch (error) {
         console.error("Failed to load consultation details:", error);
         toast.error("Failed to load consultation details");
@@ -97,7 +260,11 @@ export function Consultations() {
     };
 
     void loadDetails();
-  }, [selectedRequestId, selectedRequest]);
+  }, [selectedRequestId, selectedRequest, connectWs, disconnectWs]);
+
+  useEffect(() => {
+    return () => disconnectWs();
+  }, [disconnectWs]);
 
   const nextSuggestedCoach = useMemo(
     () => coachTypes.find((coach) => coach.id === formData.coachType),
@@ -140,12 +307,23 @@ export function Consultations() {
 
     try {
       setSendingMessage(true);
-      const created = await consultationsApi.sendMessage(selectedRequestId, {
-        messageText: trimmedMessage || undefined,
-        attachmentUrl: attachment?.url,
-        attachmentKey: attachment?.key,
-      });
-      setMessages((current) => [...current, created]);
+      if (wsConnected && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            type: "message",
+            messageText: trimmedMessage || undefined,
+            attachmentUrl: attachment?.url,
+            attachmentKey: attachment?.key,
+          }),
+        );
+      } else {
+        const created = await consultationsApi.sendMessage(selectedRequestId, {
+          messageText: trimmedMessage || undefined,
+          attachmentUrl: attachment?.url,
+          attachmentKey: attachment?.key,
+        });
+        setMessages((current) => [...current, created]);
+      }
       setMessageText("");
       setActivity(await consultationsApi.getActivity(selectedRequestId));
     } catch (error) {
@@ -317,6 +495,26 @@ export function Consultations() {
               <CardDescription>{selectedRequest.goal}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {selectedRequest.preferredFormat === "video" && videoRoomUrl ? (
+                <div className="rounded-xl border bg-[#F8FAFC] p-4">
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <div className="font-medium">Video call room</div>
+                      <div className="text-sm text-[#64748B]">
+                        Built-in 1:1 WebRTC room for this consultation.
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      className="gradient-primary text-white"
+                      onClick={() => window.open(videoRoomUrl, "_blank", "noopener,noreferrer")}
+                    >
+                      Open room
+                    </Button>
+                  </div>
+                  <div className="mt-2 text-xs text-[#64748B] break-all">{videoRoomUrl}</div>
+                </div>
+              ) : null}
               <div className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl border p-3">
                 {messageLoading ? (
                   <p className="text-sm text-[#64748B]">Loading messages...</p>
@@ -328,14 +526,25 @@ export function Consultations() {
                       <div className={`max-w-[85%] rounded-xl px-3 py-2 ${msg.authorRole === "USER" ? "bg-[#F1F5F9]" : "gradient-primary text-white"}`}>
                         {msg.messageText ? <p className="text-sm">{msg.messageText}</p> : null}
                         {msg.attachmentUrl ? (
-                          <a
-                            href={msg.attachmentUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className={`mt-2 block text-xs underline ${msg.authorRole === "USER" ? "text-[#2563EB]" : "text-white"}`}
-                          >
-                            Open attachment
-                          </a>
+                          <div className="mt-2 space-y-2">
+                            {msg.attachmentKey && attachmentThumbs[msg.attachmentKey] ? (
+                              <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className="block">
+                                <img
+                                  src={attachmentThumbs[msg.attachmentKey]}
+                                  alt="Attachment preview"
+                                  className="max-h-48 w-auto rounded-lg border bg-white/60"
+                                />
+                              </a>
+                            ) : null}
+                            <a
+                              href={msg.attachmentUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`block text-xs underline ${msg.authorRole === "USER" ? "text-[#2563EB]" : "text-white"}`}
+                            >
+                              Open attachment
+                            </a>
+                          </div>
                         ) : null}
                         <p className={`mt-1 text-xs ${msg.authorRole === "USER" ? "text-[#64748B]" : "text-white/75"}`}>
                           {msg.authorName} • {new Date(msg.createdAt).toLocaleString()}
@@ -376,10 +585,45 @@ export function Consultations() {
                 <CardDescription>Book a real coach slot matching this consultation type</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
+                {selectedRequest.scheduledFor ? (
+                  <div className="rounded-xl border bg-[#F8FAFC] p-4">
+                    <div className="font-medium">Scheduled</div>
+                    <div className="mt-1 text-sm text-[#64748B]">
+                      {new Date(selectedRequest.scheduledFor).toLocaleString()}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" onClick={() => void handleDownloadIcs()}>
+                        Download .ics
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => void handleCancelBooking()} disabled={submitting}>
+                        Cancel booking
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="rounded-xl border p-4">
+                  <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+                    <div className="font-medium">Calendar</div>
+                    <div className="text-sm text-[#64748B]">
+                      {slotRange?.from ? format(slotRange.from, "MMM d") : "—"}{" "}
+                      {slotRange?.to ? `→ ${format(slotRange.to, "MMM d")}` : ""}
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <Calendar
+                      mode="range"
+                      selected={slotRange}
+                      onSelect={setSlotRange}
+                      numberOfMonths={1}
+                      className="rounded-lg border bg-white p-2"
+                    />
+                  </div>
+                </div>
                 {slots.length === 0 ? (
                   <p className="text-sm text-[#64748B]">No matching slots available yet.</p>
                 ) : (
-                  slots.slice(0, 6).map((slot) => (
+                  slots.map((slot) => (
                     <div key={slot.id} className="rounded-xl border p-4">
                       <div className="flex items-center justify-between gap-3">
                         <div>

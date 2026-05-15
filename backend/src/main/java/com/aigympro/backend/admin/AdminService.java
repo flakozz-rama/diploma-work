@@ -3,9 +3,12 @@ package com.aigympro.backend.admin;
 import com.aigympro.backend.admin.dto.*;
 import com.aigympro.backend.auth.*;
 import com.aigympro.backend.consultation.ConsultationRepository;
+import com.aigympro.backend.consultation.ConsultationMessageRepository;
+import com.aigympro.backend.nutrition.NutritionDiaryEntryRepository;
 import com.aigympro.backend.nutrition.NutritionPlanRepository;
 import com.aigympro.backend.profile.ProfileEntity;
 import com.aigympro.backend.profile.ProfileRepository;
+import com.aigympro.backend.storage.StorageService;
 import com.aigympro.backend.workout.WorkoutPlanEntity;
 import com.aigympro.backend.workout.WorkoutPlanRepository;
 import org.springframework.http.HttpStatus;
@@ -27,7 +30,10 @@ public class AdminService {
     private final ProfileRepository profileRepository;
     private final WorkoutPlanRepository workoutPlanRepository;
     private final ConsultationRepository consultationRepository;
+    private final ConsultationMessageRepository consultationMessageRepository;
     private final NutritionPlanRepository nutritionPlanRepository;
+    private final NutritionDiaryEntryRepository nutritionDiaryEntryRepository;
+    private final StorageService storageService;
 
     public AdminService(
         UserRepository userRepository,
@@ -36,7 +42,10 @@ public class AdminService {
         ProfileRepository profileRepository,
         WorkoutPlanRepository workoutPlanRepository,
         ConsultationRepository consultationRepository,
-        NutritionPlanRepository nutritionPlanRepository
+        ConsultationMessageRepository consultationMessageRepository,
+        NutritionPlanRepository nutritionPlanRepository,
+        NutritionDiaryEntryRepository nutritionDiaryEntryRepository,
+        StorageService storageService
     ) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
@@ -44,7 +53,10 @@ public class AdminService {
         this.profileRepository = profileRepository;
         this.workoutPlanRepository = workoutPlanRepository;
         this.consultationRepository = consultationRepository;
+        this.consultationMessageRepository = consultationMessageRepository;
         this.nutritionPlanRepository = nutritionPlanRepository;
+        this.nutritionDiaryEntryRepository = nutritionDiaryEntryRepository;
+        this.storageService = storageService;
     }
 
     @Transactional(readOnly = true)
@@ -195,6 +207,89 @@ public class AdminService {
         var plan = nutritionPlanRepository.findById(nutritionPlanId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nutrition plan not found"));
         nutritionPlanRepository.delete(plan);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminConsultationMessageResponse> getConsultationMessages(UUID consultationId) {
+        var consultation = consultationRepository.findByIdWithUsers(consultationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+
+        return consultationMessageRepository.findByConsultationIdOrderByCreatedAtAsc(consultationId).stream()
+            .map(message -> {
+                var author = message.getAuthorUser();
+                ProfileEntity authorProfile = author == null ? null : profileRepository.findByUserId(author.getId()).orElse(null);
+                String authorName = author == null
+                    ? "Unknown"
+                    : buildFullName(
+                        authorProfile == null ? null : authorProfile.getFirstName(),
+                        authorProfile == null ? null : authorProfile.getLastName(),
+                        author.getEmail()
+                    );
+                return new AdminConsultationMessageResponse(
+                    message.getId(),
+                    consultationId,
+                    author == null ? null : author.getId(),
+                    message.getAuthorRole(),
+                    authorName,
+                    message.getMessageText(),
+                    message.getAttachmentUrl(),
+                    message.getAttachmentKey(),
+                    message.getCreatedAt()
+                );
+            })
+            .toList();
+    }
+
+    @Transactional
+    public void deleteConsultationMessage(UUID messageId, boolean deleteAttachment) {
+        var message = consultationMessageRepository.findById(messageId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
+
+        String attachmentKey = message.getAttachmentKey();
+        consultationMessageRepository.delete(message);
+
+        if (deleteAttachment && attachmentKey != null && !attachmentKey.isBlank()) {
+            storageService.deleteObject(attachmentKey);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminNutritionDiaryEntryResponse> getNutritionDiaryEntries() {
+        return nutritionDiaryEntryRepository.findAll().stream()
+            .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+            .map(entry -> {
+                var user = entry.getUser();
+                ProfileEntity profile = profileRepository.findByUserId(user.getId()).orElse(null);
+                String userName = buildFullName(profile == null ? null : profile.getFirstName(), profile == null ? null : profile.getLastName(), user.getEmail());
+                return new AdminNutritionDiaryEntryResponse(
+                    entry.getId(),
+                    user.getId(),
+                    userName,
+                    user.getEmail(),
+                    entry.getEntryDate(),
+                    entry.getMealType(),
+                    entry.getTitle(),
+                    entry.getCalories(),
+                    entry.getProtein(),
+                    entry.getCarbs(),
+                    entry.getFats(),
+                    entry.getNotes(),
+                    entry.getCreatedAt()
+                );
+            })
+            .toList();
+    }
+
+    @Transactional
+    public void deleteNutritionDiaryEntry(UUID entryId) {
+        var entry = nutritionDiaryEntryRepository.findById(entryId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Diary entry not found"));
+        nutritionDiaryEntryRepository.delete(entry);
+    }
+
+    @Transactional
+    public void deleteFile(String key) {
+        storageService.deleteObject(key);
     }
 
     private AdminWorkoutResponse toWorkoutResponse(WorkoutPlanEntity workout) {

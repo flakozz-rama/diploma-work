@@ -6,6 +6,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from loguru import logger
 
 from app.deps import ExerciseRegistryDep, PoseBackendDep, SessionManagerDep
+from app.deps import VerifyApiKeyDep
 from app.runtime.pipeline import FramePipeline
 from app.schemas import (
     ExerciseListResponse,
@@ -21,13 +22,17 @@ router = APIRouter(tags=["analysis"])
 
 
 @router.get("/exercises", response_model=ExerciseListResponse)
-async def list_exercises(registry: ExerciseRegistryDep):
+async def list_exercises(
+    _auth: VerifyApiKeyDep,
+    registry: ExerciseRegistryDep,
+):
     """List all available exercises."""
     return ExerciseListResponse(exercises=registry.list_exercises())
 
 
 @router.get("/exercises/{exercise_type}")
 async def get_exercise_info(
+    _auth: VerifyApiKeyDep,
     exercise_type: ExerciseType,
     registry: ExerciseRegistryDep,
 ):
@@ -40,6 +45,7 @@ async def get_exercise_info(
 
 @router.post("/sessions", response_model=SessionInfo)
 async def create_session(
+    _auth: VerifyApiKeyDep,
     request: SessionCreate,
     session_manager: SessionManagerDep,
 ):
@@ -53,6 +59,7 @@ async def create_session(
 
 @router.get("/sessions/{session_id}", response_model=SessionInfo)
 async def get_session(
+    _auth: VerifyApiKeyDep,
     session_id: str,
     session_manager: SessionManagerDep,
 ):
@@ -65,6 +72,7 @@ async def get_session(
 
 @router.get("/sessions/{session_id}/summary", response_model=SessionSummary)
 async def get_session_summary(
+    _auth: VerifyApiKeyDep,
     session_id: str,
     session_manager: SessionManagerDep,
 ):
@@ -77,6 +85,7 @@ async def get_session_summary(
 
 @router.delete("/sessions/{session_id}")
 async def delete_session(
+    _auth: VerifyApiKeyDep,
     session_id: str,
     session_manager: SessionManagerDep,
 ):
@@ -88,6 +97,7 @@ async def delete_session(
 
 @router.post("/analyze/video", response_model=VideoAnalysisResponse)
 async def analyze_video(
+    _auth: VerifyApiKeyDep,
     file: Annotated[UploadFile, File(description="Video file to analyze")],
     exercise_type: Annotated[ExerciseType, Form()],
     session_manager: SessionManagerDep,

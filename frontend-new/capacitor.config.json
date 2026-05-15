@@ -8,6 +8,9 @@
     "androidScheme": "https",
     "iosScheme": "https"
   },
+  "ios": {
+    "handleApplicationNotifications": false
+  },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 2000,

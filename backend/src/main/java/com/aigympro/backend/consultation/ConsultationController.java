@@ -11,9 +11,12 @@ import com.aigympro.backend.consultation.dto.ConsultationSlotCreateRequest;
 import com.aigympro.backend.consultation.dto.ConsultationSlotResponse;
 import com.aigympro.backend.consultation.dto.ConsultationUpdateRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -78,9 +81,21 @@ public class ConsultationController {
         return consultationService.getActivity(AuthUtils.extractUserId(auth), AuthUtils.extractRoles(auth), id);
     }
 
+    @GetMapping(value = "/{id}/invite.ics", produces = "text/calendar")
+    public ResponseEntity<String> getCalendarInvite(Authentication auth, @PathVariable UUID id) {
+        String ics = consultationService.buildCalendarInvite(AuthUtils.extractUserId(auth), AuthUtils.extractRoles(auth), id);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("text/calendar; charset=utf-8"))
+            .body(ics);
+    }
+
     @GetMapping("/slots")
-    public List<ConsultationSlotResponse> getAvailableSlots(@RequestParam(required = false) String coachType) {
-        return consultationService.getAvailableSlots(coachType);
+    public List<ConsultationSlotResponse> getAvailableSlots(
+        @RequestParam(required = false) String coachType,
+        @RequestParam(required = false) OffsetDateTime from,
+        @RequestParam(required = false) OffsetDateTime to
+    ) {
+        return consultationService.getAvailableSlots(coachType, from, to);
     }
 
     @PostMapping("/slots")
@@ -103,5 +118,10 @@ public class ConsultationController {
             id,
             request
         );
+    }
+
+    @PostMapping("/{id}/cancel-booking")
+    public ConsultationResponse cancelBooking(Authentication auth, @PathVariable UUID id) {
+        return consultationService.cancelBooking(AuthUtils.extractUserId(auth), AuthUtils.extractRoles(auth), id);
     }
 }

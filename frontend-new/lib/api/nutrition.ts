@@ -6,6 +6,8 @@ import type {
   NutritionAiSessionDetailResponse,
   NutritionAiSessionSummaryResponse,
   NutritionDiaryEntryResponse,
+  NutritionMealPlanGenerateRequest,
+  NutritionMealPlanGenerateResponse,
   NutritionOverviewResponse,
   NutritionPlanResponse,
 } from '@/types/api';
@@ -23,6 +25,11 @@ export const nutritionApi = {
 
   addDiaryEntry: async (data: CreateNutritionDiaryEntryRequest): Promise<NutritionDiaryEntryResponse> => {
     const response = await apiClient.post('/api/nutrition/diary', data);
+    return response.data;
+  },
+
+  generateMealPlan: async (data: NutritionMealPlanGenerateRequest): Promise<NutritionMealPlanGenerateResponse> => {
+    const response = await apiClient.post('/api/nutrition/meal-plans/generate', data);
     return response.data;
   },
 

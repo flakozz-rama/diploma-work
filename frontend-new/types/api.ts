@@ -352,6 +352,20 @@ export interface CreateNutritionDiaryEntryRequest {
   notes?: string;
 }
 
+export interface NutritionMealPlanGenerateRequest {
+  entryDate: string;
+  overwrite?: boolean;
+}
+
+export interface NutritionMealPlanGenerateResponse {
+  date: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fats: number;
+  entries: NutritionDiaryEntryResponse[];
+}
+
 export interface NutritionAiSessionSummaryResponse {
   id: string;
   title: string;
@@ -399,6 +413,13 @@ export interface FileUploadResponse {
   url: string;
   contentType: string;
   size: number;
+}
+
+export interface ImageResizeRequest {
+  key: string;
+  maxWidth?: number;
+  maxHeight?: number;
+  force?: boolean;
 }
 
 export interface PresignedUrlResponse {
@@ -492,8 +513,22 @@ export interface CoachClientDetailResponse {
     completedAt: string;
   }[];
   nutritionHistory: NutritionPlanResponse[];
+  programs: CoachClientProgramResponse[];
   notes: CoachClientNoteResponse[];
   tasks: CoachClientTaskResponse[];
+}
+
+export interface CoachClientProgramResponse {
+  id: string;
+  coachUserId: string;
+  clientUserId: string;
+  workoutPlanId: string;
+  workoutName: string;
+  status: string;
+  notes: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  assignedAt: string;
 }
 
 export interface CoachClientNoteResponse {
@@ -536,6 +571,13 @@ export interface UpdateCoachClientTaskRequest {
   dueAt?: string;
 }
 
+export interface CreateCoachClientProgramRequest {
+  workoutPlanId: string;
+  notes?: string;
+  startsAt?: string;
+  endsAt?: string;
+}
+
 export interface SupportOverviewResponse {
   stats: {
     openTickets: number;
@@ -551,6 +593,35 @@ export interface SupportOverviewResponse {
     fullName: string;
     email: string;
     openTickets: number;
+  }[];
+}
+
+export interface SupportReportResponse {
+  fromDate: string;
+  toDate: string;
+  windowDays: number;
+  totals: {
+    createdTickets: number;
+    resolvedTickets: number;
+    avgFirstResponseMinutes: number;
+    avgResolutionMinutes: number;
+    firstResponseUnder60mPct: number;
+    resolutionUnder24hPct: number;
+  };
+  daily: {
+    date: string;
+    createdTickets: number;
+    resolvedTickets: number;
+    avgFirstResponseMinutes: number;
+    avgResolutionMinutes: number;
+  }[];
+  agents: {
+    userId: string;
+    fullName: string;
+    email: string;
+    assignedOpenTickets: number;
+    resolvedTickets: number;
+    avgFirstResponseMinutes: number;
   }[];
 }
 
@@ -579,5 +650,33 @@ export interface AdminNutritionPlanResponse {
   carbs: number;
   fats: number;
   active: boolean;
+  createdAt: string;
+}
+
+export interface AdminConsultationMessageResponse {
+  id: string;
+  consultationId: string;
+  authorUserId: string | null;
+  authorRole: string;
+  authorName: string;
+  messageText: string | null;
+  attachmentUrl: string | null;
+  attachmentKey: string | null;
+  createdAt: string;
+}
+
+export interface AdminNutritionDiaryEntryResponse {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  entryDate: string;
+  mealType: string;
+  title: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fats: number;
+  notes: string | null;
   createdAt: string;
 }

@@ -2,10 +2,12 @@ import { apiClient } from './client';
 import type {
   CoachClientNoteResponse,
   CoachClientDetailResponse,
+  CoachClientProgramResponse,
   CoachClientSummaryResponse,
   CoachClientTaskResponse,
   CoachDashboardResponse,
   CreateCoachClientNoteRequest,
+  CreateCoachClientProgramRequest,
   CreateCoachClientTaskRequest,
   UpdateCoachClientTaskRequest,
 } from '@/types/api';
@@ -23,6 +25,16 @@ export const coachApi = {
 
   getClient: async (id: string): Promise<CoachClientDetailResponse> => {
     const response = await apiClient.get(`/api/coach/clients/${id}`);
+    return response.data;
+  },
+
+  getClientPrograms: async (id: string): Promise<CoachClientProgramResponse[]> => {
+    const response = await apiClient.get(`/api/coach/clients/${id}/programs`);
+    return response.data;
+  },
+
+  createClientProgram: async (id: string, data: CreateCoachClientProgramRequest): Promise<CoachClientProgramResponse> => {
+    const response = await apiClient.post(`/api/coach/clients/${id}/programs`, data);
     return response.data;
   },
 

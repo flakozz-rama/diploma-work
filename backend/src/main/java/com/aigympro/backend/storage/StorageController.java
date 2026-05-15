@@ -47,11 +47,33 @@ public class StorageController {
         return storageService.createPresignedDownload(key);
     }
 
+    @PostMapping("/image/resize")
+    public StorageService.FileUploadResponse createImageVariant(
+        Authentication auth,
+        @RequestBody ImageResizeRequest request
+    ) {
+        AuthUtils.extractUserId(auth);
+        return storageService.createImageVariant(
+            request.key(),
+            request.maxWidth(),
+            request.maxHeight(),
+            request.force() != null && request.force()
+        );
+    }
+
     public record PresignUploadRequest(
         @NotBlank
         String filename,
         @NotBlank
         String contentType,
         String category
+    ) {}
+
+    public record ImageResizeRequest(
+        @NotBlank
+        String key,
+        Integer maxWidth,
+        Integer maxHeight,
+        Boolean force
     ) {}
 }

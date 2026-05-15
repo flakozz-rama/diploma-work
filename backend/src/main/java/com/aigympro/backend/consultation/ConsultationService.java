@@ -13,11 +13,15 @@ import com.aigympro.backend.consultation.dto.ConsultationSlotResponse;
 import com.aigympro.backend.consultation.dto.ConsultationUpdateRequest;
 import com.aigympro.backend.profile.ProfileEntity;
 import com.aigympro.backend.profile.ProfileRepository;
+import com.aigympro.backend.notify.NotifyService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,6 +34,7 @@ public class ConsultationService {
     private final ConsultationSlotRepository consultationSlotRepository;
     private final UserRepository userRepository;
     private final ProfileRepository profileRepository;
+    private final NotifyService notifyService;
 
     public ConsultationService(
         ConsultationRepository consultationRepository,
@@ -37,7 +42,8 @@ public class ConsultationService {
         ConsultationActivityRepository consultationActivityRepository,
         ConsultationSlotRepository consultationSlotRepository,
         UserRepository userRepository,
-        ProfileRepository profileRepository
+        ProfileRepository profileRepository,
+        NotifyService notifyService
     ) {
         this.consultationRepository = consultationRepository;
         this.consultationMessageRepository = consultationMessageRepository;
@@ -45,6 +51,7 @@ public class ConsultationService {
         this.consultationSlotRepository = consultationSlotRepository;
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
+        this.notifyService = notifyService;
     }
 
     @Transactional(readOnly = true)
@@ -234,6 +241,25 @@ public class ConsultationService {
             hasAttachment ? "Message sent with attachment" : "Message sent"
         );
 
+        // Push notification (best-effort). Uses OneSignal external_id = user UUID.
+        try {
+            boolean staffAuthor = roles.contains("COACH") || roles.contains("SUPPORT") || roles.contains("ADMIN");
+            UUID recipientUserId = staffAuthor
+                ? consultation.getRequesterUser().getId()
+                : (consultation.getAssignedUser() != null ? consultation.getAssignedUser().getId() : null);
+            if (recipientUserId != null && !recipientUserId.equals(currentUserId)) {
+                String title = "New consultation message";
+                String body = hasText ? request.messageText().trim() : "Attachment";
+                notifyService.pushToUserIds(
+                    List.of(recipientUserId.toString()),
+                    title,
+                    body.length() > 120 ? body.substring(0, 120) + "…" : body,
+                    java.util.Map.of("type", "consultation_message", "consultationId", consultationId.toString())
+                );
+            }
+        } catch (Exception ignored) {
+        }
+
         return toMessageResponse(saved);
     }
 
@@ -249,8 +275,11 @@ public class ConsultationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ConsultationSlotResponse> getAvailableSlots(String coachType) {
-        return consultationSlotRepository.findAvailable(java.time.OffsetDateTime.now(), coachType).stream()
+    public List<ConsultationSlotResponse> getAvailableSlots(String coachType, java.time.OffsetDateTime from, java.time.OffsetDateTime to) {
+        java.time.OffsetDateTime fromValue = from != null ? from : java.time.OffsetDateTime.now();
+        java.time.OffsetDateTime toValue = to != null ? to : fromValue.plusDays(30);
+
+        return consultationSlotRepository.findAvailableInRange(fromValue, toValue, coachType).stream()
             .map(this::toSlotResponse)
             .toList();
     }
@@ -291,6 +320,13 @@ public class ConsultationService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
         ensureConsultationAccess(consultation, currentUserId, roles);
 
+        // If consultation already has a booked slot, free it first (reschedule flow).
+        consultationSlotRepository.findBookedByConsultationId(consultationId).ifPresent(existing -> {
+            existing.setStatus("AVAILABLE");
+            existing.setReservedConsultation(null);
+            consultationSlotRepository.save(existing);
+        });
+
         ConsultationSlotEntity slot = consultationSlotRepository.findByIdWithDetails(request.slotId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slot not found"));
         if (!"AVAILABLE".equalsIgnoreCase(slot.getStatus())) {
@@ -317,7 +353,172 @@ public class ConsultationService {
             "Booked consultation slot for " + slot.getStartsAt()
         );
 
+        // Email notifications (best-effort).
+        try {
+            notifyService.sendConsultationBookedEmail(
+                consultation.getRequesterUser().getEmail(),
+                slot.getStartsAt().toString(),
+                "requester"
+            );
+        } catch (Exception ignored) {
+        }
+        try {
+            if (slot.getStaffUser() != null) {
+                notifyService.sendConsultationBookedEmail(
+                    slot.getStaffUser().getEmail(),
+                    slot.getStartsAt().toString(),
+                    "staff"
+                );
+            }
+        } catch (Exception ignored) {
+        }
+
+        // Push notifications (best-effort).
+        try {
+            notifyService.pushToUserIds(
+                List.of(consultation.getRequesterUser().getId().toString()),
+                "Consultation booked",
+                "Scheduled for " + slot.getStartsAt(),
+                java.util.Map.of("type", "consultation_booked", "consultationId", consultationId.toString())
+            );
+        } catch (Exception ignored) {
+        }
+        try {
+            if (slot.getStaffUser() != null) {
+                notifyService.pushToUserIds(
+                    List.of(slot.getStaffUser().getId().toString()),
+                    "New booking",
+                    "Scheduled for " + slot.getStartsAt(),
+                    java.util.Map.of("type", "consultation_booked", "consultationId", consultationId.toString())
+                );
+            }
+        } catch (Exception ignored) {
+        }
+
         return toResponse(consultation);
+    }
+
+    @Transactional
+    public ConsultationResponse cancelBooking(UUID currentUserId, List<String> roles, UUID consultationId) {
+        ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+        ensureConsultationAccess(consultation, currentUserId, roles);
+
+        ConsultationSlotEntity slot = consultationSlotRepository.findBookedByConsultationId(consultationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No booking to cancel"));
+
+        slot.setStatus("AVAILABLE");
+        slot.setReservedConsultation(null);
+        consultationSlotRepository.save(slot);
+
+        consultation.setScheduledFor(null);
+        consultation.setStatus("NEW");
+        consultation.setAssignedUser(null);
+        consultation.setAssignedRole("COACH");
+        consultationRepository.save(consultation);
+
+        createActivity(
+            consultation,
+            currentUserId,
+            resolveAuthorRole(roles),
+            "BOOKING_CANCELLED",
+            "Consultation booking cancelled"
+        );
+
+        try {
+            notifyService.sendConsultationCancelledEmail(consultation.getRequesterUser().getEmail(), "requester");
+        } catch (Exception ignored) {
+        }
+        try {
+            if (slot.getStaffUser() != null) {
+                notifyService.sendConsultationCancelledEmail(slot.getStaffUser().getEmail(), "staff");
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            notifyService.pushToUserIds(
+                List.of(consultation.getRequesterUser().getId().toString()),
+                "Booking cancelled",
+                "Your consultation booking was cancelled",
+                java.util.Map.of("type", "consultation_cancelled", "consultationId", consultationId.toString())
+            );
+        } catch (Exception ignored) {
+        }
+        try {
+            if (slot.getStaffUser() != null) {
+                notifyService.pushToUserIds(
+                    List.of(slot.getStaffUser().getId().toString()),
+                    "Booking cancelled",
+                    "Consultation booking was cancelled",
+                    java.util.Map.of("type", "consultation_cancelled", "consultationId", consultationId.toString())
+                );
+            }
+        } catch (Exception ignored) {
+        }
+
+        return toResponse(consultation);
+    }
+
+    @Transactional(readOnly = true)
+    public String buildCalendarInvite(UUID currentUserId, List<String> roles, UUID consultationId) {
+        ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+        ensureConsultationAccess(consultation, currentUserId, roles);
+
+        OffsetDateTime start = consultation.getScheduledFor();
+        if (start == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Consultation is not scheduled yet");
+        }
+
+        OffsetDateTime end = consultationSlotRepository.findBookedByConsultationId(consultationId)
+            .map(ConsultationSlotEntity::getEndsAt)
+            .orElse(start.plusMinutes(30));
+
+        String uid = consultationId + "@aigympro";
+        String summary = "AI Gym Pro Consultation";
+        String description = "Consultation booking in AI Gym Pro";
+
+        return buildIcs(uid, summary, description, start, end);
+    }
+
+    private static String buildIcs(String uid, String summary, String description, OffsetDateTime start, OffsetDateTime end) {
+        String dtStamp = formatUtc(OffsetDateTime.now());
+        String dtStart = formatUtc(start);
+        String dtEnd = formatUtc(end);
+
+        String safeSummary = escapeIcsText(summary);
+        String safeDesc = escapeIcsText(description);
+
+        return "BEGIN:VCALENDAR\r\n" +
+            "VERSION:2.0\r\n" +
+            "PRODID:-//AI Gym Pro//EN\r\n" +
+            "CALSCALE:GREGORIAN\r\n" +
+            "METHOD:PUBLISH\r\n" +
+            "BEGIN:VEVENT\r\n" +
+            "UID:" + uid + "\r\n" +
+            "DTSTAMP:" + dtStamp + "\r\n" +
+            "DTSTART:" + dtStart + "\r\n" +
+            "DTEND:" + dtEnd + "\r\n" +
+            "SUMMARY:" + safeSummary + "\r\n" +
+            "DESCRIPTION:" + safeDesc + "\r\n" +
+            "END:VEVENT\r\n" +
+            "END:VCALENDAR\r\n";
+    }
+
+    private static String formatUtc(OffsetDateTime value) {
+        return value.withOffsetSameInstant(ZoneOffset.UTC)
+            .format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'"));
+    }
+
+    private static String escapeIcsText(String value) {
+        if (value == null) return "";
+        return value
+            .replace("\\", "\\\\")
+            .replace("\r\n", "\\n")
+            .replace("\n", "\\n")
+            .replace(",", "\\,")
+            .replace(";", "\\;");
     }
 
     private ConsultationResponse toResponse(ConsultationEntity consultation) {

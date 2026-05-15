@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -16,30 +16,41 @@ import {
 } from "../ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { consultationsApi, filesApi, supportApi } from "@/lib/api";
-import type { ConsultationActivityResponse, ConsultationMessageResponse, ConsultationResponse, SupportOverviewResponse } from "@/types/api";
+import type { ConsultationActivityResponse, ConsultationMessageResponse, ConsultationResponse, SupportOverviewResponse, SupportReportResponse } from "@/types/api";
 import { LoadingSpinner } from "../ui/loading-spinner";
 import { toast } from "sonner";
 
 export function SupportDashboard() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
   const [tickets, setTickets] = useState<ConsultationResponse[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConsultationMessageResponse[]>([]);
   const [activity, setActivity] = useState<ConsultationActivityResponse[]>([]);
   const [overview, setOverview] = useState<SupportOverviewResponse | null>(null);
+  const [report, setReport] = useState<SupportReportResponse | null>(null);
   const [message, setMessage] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [assignedFilter, setAssignedFilter] = useState<"all" | "unassigned">("all");
+  const [attachmentThumbs, setAttachmentThumbs] = useState<Record<string, string>>({});
+  const [reportDays, setReportDays] = useState(30);
 
   useEffect(() => {
     const loadTickets = async () => {
       try {
         setLoading(true);
-        const [data, overviewData] = await Promise.all([consultationsApi.getAll(), supportApi.getOverview()]);
+        const [data, overviewData, reportData] = await Promise.all([
+          consultationsApi.getAll(),
+          supportApi.getOverview(),
+          supportApi.getReport(reportDays),
+        ]);
         setTickets(data);
         setOverview(overviewData);
+        setReport(reportData);
         setSelectedTicketId((current) => current ?? data[0]?.id ?? null);
       } catch (error) {
         console.error("Failed to load support tickets:", error);
@@ -50,13 +61,79 @@ export function SupportDashboard() {
     };
 
     void loadTickets();
+  }, [reportDays]);
+
+  const disconnectWs = useCallback(() => {
+    if (wsRef.current) {
+      try {
+        wsRef.current.close(1000, "disconnect");
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+    }
+    setWsConnected(false);
   }, []);
+
+  const connectWs = useCallback((ticketId: string) => {
+    disconnectWs();
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const wsBase = apiUrl.replace(/^http/i, "ws");
+      const ws = new WebSocket(`${wsBase}/ws/consultations/${ticketId}`);
+      ws.onopen = () => setWsConnected(true);
+      ws.onclose = () => setWsConnected(false);
+      ws.onerror = () => setWsConnected(false);
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "history" && Array.isArray(data.messages)) {
+            setMessages(data.messages);
+          }
+          if (data.type === "message" && data.message) {
+            setMessages((current) => [...current, data.message]);
+          }
+        } catch (error) {
+          console.error("Failed to parse WS message:", error);
+        }
+      };
+      wsRef.current = ws;
+    } catch (error) {
+      console.error("Failed to connect WS:", error);
+    }
+  }, [disconnectWs]);
+
+  useEffect(() => {
+    const loadThumbs = async () => {
+      const keys = messages
+        .map((msg) => msg.attachmentKey)
+        .filter((key): key is string => Boolean(key))
+        .filter((key) => /\.(png|jpe?g)$/i.test(key))
+        .filter((key) => !attachmentThumbs[key]);
+
+      if (keys.length === 0) return;
+
+      await Promise.all(
+        keys.slice(0, 8).map(async (key) => {
+          try {
+            const variant = await filesApi.createImageVariant({ key, maxWidth: 720, maxHeight: 720 });
+            setAttachmentThumbs((current) => ({ ...current, [key]: variant.url }));
+          } catch (error) {
+            console.error("Failed to create support attachment thumbnail:", error);
+          }
+        }),
+      );
+    };
+
+    void loadThumbs();
+  }, [messages, attachmentThumbs]);
 
   useEffect(() => {
     const loadMessages = async () => {
       if (!selectedTicketId) {
         setMessages([]);
         setActivity([]);
+        disconnectWs();
         return;
       }
       try {
@@ -67,6 +144,7 @@ export function SupportDashboard() {
         ]);
         setMessages(messageData);
         setActivity(activityData);
+        connectWs(selectedTicketId);
       } catch (error) {
         console.error("Failed to load ticket messages:", error);
         toast.error("Failed to load ticket messages");
@@ -76,14 +154,22 @@ export function SupportDashboard() {
     };
 
     void loadMessages();
-  }, [selectedTicketId]);
+  }, [selectedTicketId, connectWs, disconnectWs]);
+
+  useEffect(() => {
+    return () => disconnectWs();
+  }, [disconnectWs]);
 
   const filteredTickets = useMemo(() => {
-    if (statusFilter === "all") {
-      return tickets;
+    let result = tickets;
+    if (statusFilter !== "all") {
+      result = result.filter((ticket) => ticket.status.toLowerCase() === statusFilter);
     }
-    return tickets.filter((ticket) => ticket.status.toLowerCase() === statusFilter);
-  }, [tickets, statusFilter]);
+    if (assignedFilter === "unassigned") {
+      result = result.filter((ticket) => !ticket.assignedUserId);
+    }
+    return result;
+  }, [tickets, statusFilter, assignedFilter]);
 
   const selectedTicket = tickets.find((ticket) => ticket.id === selectedTicketId) || null;
 
@@ -131,9 +217,28 @@ export function SupportDashboard() {
       });
       setTickets((current) => current.map((item) => item.id === updated.id ? updated : item));
       toast.success("Ticket updated");
+      setOverview(await supportApi.getOverview());
+      setReport(await supportApi.getReport(reportDays));
     } catch (error) {
       console.error("Failed to update ticket:", error);
       toast.error("Failed to update ticket");
+    }
+  };
+
+  const handleAssign = async (assignedUserId: string | null) => {
+    if (!selectedTicket) return;
+    try {
+      const updated = await consultationsApi.update(selectedTicket.id, {
+        assignedRole: "SUPPORT",
+        assignedUserId: assignedUserId ?? undefined,
+      });
+      setTickets((current) => current.map((item) => item.id === updated.id ? updated : item));
+      toast.success("Assignment updated");
+      setOverview(await supportApi.getOverview());
+      setReport(await supportApi.getReport(reportDays));
+    } catch (error) {
+      console.error("Failed to assign ticket:", error);
+      toast.error("Failed to assign");
     }
   };
 
@@ -147,14 +252,25 @@ export function SupportDashboard() {
 
     try {
       setSending(true);
-      const created = await consultationsApi.sendMessage(selectedTicket.id, {
-        messageText: trimmed || undefined,
-        attachmentUrl: attachment?.url,
-        attachmentKey: attachment?.key,
-      });
-      setMessages((current) => [...current, created]);
+      if (wsConnected && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            type: "message",
+            messageText: trimmed || undefined,
+            attachmentUrl: attachment?.url,
+            attachmentKey: attachment?.key,
+          }),
+        );
+      } else {
+        const created = await consultationsApi.sendMessage(selectedTicket.id, {
+          messageText: trimmed || undefined,
+          attachmentUrl: attachment?.url,
+          attachmentKey: attachment?.key,
+        });
+        setMessages((current) => [...current, created]);
+      }
       setMessage("");
-      await handleTicketUpdate("IN_PROGRESS", created.messageText || undefined);
+      await handleTicketUpdate("IN_PROGRESS", trimmed || undefined);
       setActivity(await consultationsApi.getActivity(selectedTicket.id));
     } catch (error) {
       console.error("Failed to send support message:", error);
@@ -203,25 +319,75 @@ export function SupportDashboard() {
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Support Reporting</CardTitle>
-              <CardDescription>Live helpdesk metrics from the consultation workflow</CardDescription>
+              <CardDescription>Helpdesk metrics and trends</CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border p-4">
-                <div className="text-xs uppercase text-[#64748B]">Avg First Response</div>
-                <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgFirstResponseMinutes)} min</div>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm text-[#64748B]">Window</div>
+                <Select value={String(reportDays)} onValueChange={(value) => setReportDays(parseInt(value, 10))}>
+                  <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="7">Last 7 days</SelectItem>
+                    <SelectItem value="14">Last 14 days</SelectItem>
+                    <SelectItem value="30">Last 30 days</SelectItem>
+                    <SelectItem value="90">Last 90 days</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <div className="rounded-xl border p-4">
-                <div className="text-xs uppercase text-[#64748B]">Avg Resolution</div>
-                <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgResolutionMinutes)} min</div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-xl border p-4">
+                  <div className="text-xs uppercase text-[#64748B]">Avg First Response</div>
+                  <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgFirstResponseMinutes)} min</div>
+                </div>
+                <div className="rounded-xl border p-4">
+                  <div className="text-xs uppercase text-[#64748B]">Avg Resolution</div>
+                  <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgResolutionMinutes)} min</div>
+                </div>
+                <div className="rounded-xl border p-4">
+                  <div className="text-xs uppercase text-[#64748B]">Unassigned Tickets</div>
+                  <div className="mt-2 text-2xl font-bold">{overview.stats.unassignedTickets}</div>
+                </div>
+                <div className="rounded-xl border p-4">
+                  <div className="text-xs uppercase text-[#64748B]">Resolved Tickets</div>
+                  <div className="mt-2 text-2xl font-bold">{overview.stats.resolvedTickets}</div>
+                </div>
               </div>
-              <div className="rounded-xl border p-4">
-                <div className="text-xs uppercase text-[#64748B]">Unassigned Tickets</div>
-                <div className="mt-2 text-2xl font-bold">{overview.stats.unassignedTickets}</div>
-              </div>
-              <div className="rounded-xl border p-4">
-                <div className="text-xs uppercase text-[#64748B]">Resolved Tickets</div>
-                <div className="mt-2 text-2xl font-bold">{overview.stats.resolvedTickets}</div>
-              </div>
+
+              {report ? (
+                <div className="rounded-xl border p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-medium">Trends (last 14 days)</div>
+                      <div className="text-xs text-[#64748B]">{report.fromDate} → {report.toDate}</div>
+                    </div>
+                    <div className="text-xs text-[#64748B]">
+                      SLA: {Math.round(report.totals.firstResponseUnder60mPct)}% under 60m • {Math.round(report.totals.resolutionUnder24hPct)}% under 24h
+                    </div>
+                  </div>
+                  <div className="mt-4 grid gap-2">
+                    {(() => {
+                      const slice = report.daily.slice(-14);
+                      const max = Math.max(...slice.map((p) => Math.max(p.createdTickets, p.resolvedTickets)), 1);
+                      return slice.map((point) => (
+                        <div key={point.date} className="grid grid-cols-[90px_1fr] items-center gap-3">
+                          <div className="text-xs text-[#64748B]">{new Date(point.date).toLocaleDateString()}</div>
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 flex-1 rounded bg-[#E2E8F0] overflow-hidden">
+                              <div className="h-full bg-[#3B82F6]" style={{ width: `${(point.createdTickets / max) * 100}%` }} />
+                            </div>
+                            <div className="text-xs text-[#64748B] w-14 text-right">{point.createdTickets} new</div>
+                            <div className="h-2 flex-1 rounded bg-[#E2E8F0] overflow-hidden">
+                              <div className="h-full bg-[#10B981]" style={{ width: `${(point.resolvedTickets / max) * 100}%` }} />
+                            </div>
+                            <div className="text-xs text-[#64748B] w-16 text-right">{point.resolvedTickets} done</div>
+                          </div>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                </div>
+              ) : null}
             </CardContent>
           </Card>
           <Card>
@@ -236,6 +402,19 @@ export function SupportDashboard() {
                   <div className="text-sm text-[#64748B]">{agent.openTickets} open tickets</div>
                 </div>
               ))}
+              {report ? (
+                <div className="pt-3 border-t space-y-2">
+                  <div className="text-xs uppercase text-[#64748B]">Performance (window)</div>
+                  {report.agents.slice(0, 6).map((agent) => (
+                    <div key={agent.userId} className="rounded-xl border p-3">
+                      <div className="font-medium">{agent.fullName}</div>
+                      <div className="text-sm text-[#64748B]">
+                        {agent.assignedOpenTickets} open • {agent.resolvedTickets} resolved • {Math.round(agent.avgFirstResponseMinutes)}m avg first response
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
         </div>
@@ -249,15 +428,24 @@ export function SupportDashboard() {
                 <CardTitle>Support Tickets</CardTitle>
                 <CardDescription>Backed by live consultation records</CardDescription>
               </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Tickets</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="in_progress">In Progress</SelectItem>
-                  <SelectItem value="resolved">Resolved</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="flex items-center gap-2">
+                <Select value={assignedFilter} onValueChange={(value) => setAssignedFilter(value as any)}>
+                  <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Tickets</SelectItem>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="in_progress">In Progress</SelectItem>
+                    <SelectItem value="resolved">Resolved</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </CardHeader>
           <CardContent>
@@ -304,6 +492,27 @@ export function SupportDashboard() {
                       ? `Scheduled: ${new Date(selectedTicket.scheduledFor).toLocaleString()}`
                       : "No scheduled slot"}
                   </div>
+                  {overview && (
+                    <div className="mt-3">
+                      <div className="text-xs uppercase text-[#64748B] mb-1">Assignment</div>
+                      <Select
+                        value={selectedTicket.assignedUserId ?? "unassigned"}
+                        onValueChange={(value) => void handleAssign(value === "unassigned" ? null : value)}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                          {overview.agents.map((agent) => (
+                            <SelectItem key={agent.userId} value={agent.userId}>
+                              {agent.fullName}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-3 max-h-[320px] overflow-y-auto">
@@ -315,9 +524,20 @@ export function SupportDashboard() {
                         <div className={`max-w-[85%] rounded-xl px-3 py-2 ${msg.authorRole === 'USER' ? 'bg-[#F1F5F9] text-[#1E293B]' : 'gradient-primary text-white'}`}>
                           {msg.messageText && <p className="text-sm">{msg.messageText}</p>}
                           {msg.attachmentUrl && (
-                            <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className={`mt-2 block text-xs underline ${msg.authorRole === 'USER' ? 'text-[#3B82F6]' : 'text-white'}`}>
-                              Open attachment
-                            </a>
+                            <div className="mt-2 space-y-2">
+                              {msg.attachmentKey && attachmentThumbs[msg.attachmentKey] ? (
+                                <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className="block">
+                                  <img
+                                    src={attachmentThumbs[msg.attachmentKey]}
+                                    alt="Attachment preview"
+                                    className="max-h-48 w-auto rounded-lg border bg-white/60"
+                                  />
+                                </a>
+                              ) : null}
+                              <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className={`block text-xs underline ${msg.authorRole === 'USER' ? 'text-[#3B82F6]' : 'text-white'}`}>
+                                Open attachment
+                              </a>
+                            </div>
                           )}
                           <p className={`text-xs mt-1 ${msg.authorRole === 'USER' ? 'text-[#64748B]' : 'text-white/70'}`}>
                             {msg.authorName} • {new Date(msg.createdAt).toLocaleString()}

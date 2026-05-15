@@ -6,6 +6,8 @@ import com.aigympro.backend.nutrition.dto.CalculateNutritionPlanRequest;
 import com.aigympro.backend.nutrition.dto.NutritionDiaryEntryCreateRequest;
 import com.aigympro.backend.nutrition.dto.NutritionDiaryEntryResponse;
 import com.aigympro.backend.nutrition.dto.NutritionDiarySummaryResponse;
+import com.aigympro.backend.nutrition.dto.NutritionMealPlanGenerateRequest;
+import com.aigympro.backend.nutrition.dto.NutritionMealPlanGenerateResponse;
 import com.aigympro.backend.nutrition.dto.NutritionOverviewResponse;
 import com.aigympro.backend.nutrition.dto.NutritionPlanResponse;
 import com.aigympro.backend.profile.ProfileEntity;
@@ -17,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -130,6 +133,59 @@ public class NutritionService {
         return toDiaryEntryResponse(nutritionDiaryEntryRepository.save(entry));
     }
 
+    @Transactional
+    public NutritionMealPlanGenerateResponse generateMealPlan(UUID userId, NutritionMealPlanGenerateRequest request) {
+        UserEntity user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        NutritionPlanEntity currentPlan = nutritionPlanRepository.findFirstByUserIdAndActiveTrueOrderByCreatedAtDesc(userId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No active nutrition plan"));
+
+        LocalDate date = request.entryDate();
+        boolean overwrite = request.overwrite() != null && request.overwrite();
+
+        List<NutritionDiaryEntryEntity> existing = nutritionDiaryEntryRepository.findByUserIdAndEntryDateOrderByCreatedAtAsc(userId, date);
+        if (!existing.isEmpty() && !overwrite) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Diary entries already exist for this date");
+        }
+        if (!existing.isEmpty()) {
+            nutritionDiaryEntryRepository.deleteAll(existing);
+        }
+
+        int calories = currentPlan.getCalories();
+        int protein = currentPlan.getProtein();
+        int carbs = currentPlan.getCarbs();
+        int fats = currentPlan.getFats();
+
+        List<String> mealTypes = List.of("breakfast", "lunch", "dinner", "snack");
+        double[] ratios = new double[] {0.25, 0.35, 0.30, 0.10};
+
+        int[] calSplit = splitInt(calories, ratios);
+        int[] proteinSplit = splitInt(protein, ratios);
+        int[] carbsSplit = splitInt(carbs, ratios);
+        int[] fatsSplit = splitInt(fats, ratios);
+
+        List<NutritionDiaryEntryResponse> created = java.util.stream.IntStream.range(0, mealTypes.size())
+            .mapToObj(index -> {
+                String mealType = mealTypes.get(index);
+                NutritionDiaryEntryEntity entry = new NutritionDiaryEntryEntity();
+                entry.setUser(user);
+                entry.setNutritionPlan(currentPlan);
+                entry.setEntryDate(date);
+                entry.setMealType(mealType);
+                entry.setTitle("Meal plan: " + mealType.substring(0, 1).toUpperCase() + mealType.substring(1));
+                entry.setCalories(calSplit[index]);
+                entry.setProtein(proteinSplit[index]);
+                entry.setCarbs(carbsSplit[index]);
+                entry.setFats(fatsSplit[index]);
+                entry.setNotes("Auto-generated daily meal structure.");
+                return toDiaryEntryResponse(nutritionDiaryEntryRepository.save(entry));
+            })
+            .toList();
+
+        return new NutritionMealPlanGenerateResponse(date, calories, protein, carbs, fats, created);
+    }
+
     private void syncProfile(
         UUID userId,
         CalculateNutritionPlanRequest request,
@@ -214,5 +270,22 @@ public class NutritionService {
             entry.getNotes(),
             entry.getCreatedAt()
         );
+    }
+
+    private int[] splitInt(int total, double[] ratios) {
+        int[] result = new int[ratios.length];
+        int sum = 0;
+        for (int i = 0; i < ratios.length; i++) {
+            result[i] = (int) Math.floor(total * ratios[i]);
+            sum += result[i];
+        }
+        int remainder = total - sum;
+        int i = 0;
+        while (remainder > 0) {
+            result[i % result.length] += 1;
+            remainder--;
+            i++;
+        }
+        return result;
     }
 }

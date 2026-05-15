@@ -12,6 +12,10 @@ public interface WorkoutPlanRepository extends JpaRepository<WorkoutPlanEntity, 
 
     @Query("SELECT w FROM WorkoutPlanEntity w " +
            "WHERE w.isPublic = true OR w.user.id = :userId " +
+           "OR EXISTS (" +
+           "  SELECT 1 FROM CoachClientProgramEntity p " +
+           "  WHERE p.clientUser.id = :userId AND p.workoutPlan.id = w.id AND p.status = 'ACTIVE'" +
+           ") " +
            "ORDER BY w.createdAt DESC")
     List<WorkoutPlanEntity> findAllAccessible(@Param("userId") UUID userId);
 
@@ -33,7 +37,13 @@ public interface WorkoutPlanRepository extends JpaRepository<WorkoutPlanEntity, 
     List<WorkoutPlanEntity> findAllWithCreator();
 
     @Query("SELECT w FROM WorkoutPlanEntity w " +
-           "WHERE (w.isPublic = true OR w.user.id = :userId) " +
+           "WHERE (" +
+           "  w.isPublic = true OR w.user.id = :userId " +
+           "  OR EXISTS (" +
+           "    SELECT 1 FROM CoachClientProgramEntity p " +
+           "    WHERE p.clientUser.id = :userId AND p.workoutPlan.id = w.id AND p.status = 'ACTIVE'" +
+           "  )" +
+           ") " +
            "AND (:category IS NULL OR w.category = :category) " +
            "AND (:difficulty IS NULL OR w.difficulty = :difficulty)")
     List<WorkoutPlanEntity> findFiltered(

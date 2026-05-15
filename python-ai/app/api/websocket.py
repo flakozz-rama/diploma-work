@@ -5,6 +5,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from loguru import logger
 from pydantic import ValidationError
 
+from app.config import settings
 from app.deps import get_pose_backend, get_session_manager
 from app.runtime.pipeline import FramePipeline
 from app.schemas import (
@@ -30,6 +31,16 @@ async def websocket_session(websocket: WebSocket, session_id: str):
 
     Server responds with analysis results for each frame.
     """
+    # Optional API-key auth (disabled if settings.api_key is empty).
+    # For WS clients that cannot set headers, allow `?api_key=...` query param.
+    if settings.api_key:
+        ws_api_key = websocket.headers.get("x-api-key") or websocket.query_params.get(
+            "api_key"
+        )
+        if not ws_api_key or ws_api_key != settings.api_key:
+            await websocket.close(code=4401)
+            return
+
     await websocket.accept()
 
     try:
@@ -64,6 +75,16 @@ async def websocket_session(websocket: WebSocket, session_id: str):
                 # Process frame message
                 try:
                     frame_msg = WSFrameMessage(**message)
+                    if (
+                        frame_msg.data
+                        and len(frame_msg.data.encode("utf-8")) > settings.max_ws_message_bytes
+                    ):
+                        await send_error(
+                            websocket,
+                            "FRAME_TOO_LARGE",
+                            "Frame payload is too large",
+                        )
+                        continue
                     analysis = pipeline.process_frame(
                         session=session,
                         frame_data=frame_msg.data,

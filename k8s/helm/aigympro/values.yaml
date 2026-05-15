@@ -1,0 +1,91 @@
+global:
+  domain: example.com
+  imagePullSecrets: []
+
+secrets:
+  jwtSecret: ""
+  postgresPassword: ""
+  minioRootPassword: ""
+  turnSecret: ""
+  openaiApiKey: ""
+  mailgunApiKey: ""
+  onesignalRestApiKey: ""
+
+frontend:
+  image: ghcr.io/owner/aigympro-frontend:latest
+  replicas: 1
+  resources: {}
+
+backend:
+  image: ghcr.io/owner/aigympro-backend:latest
+  replicas: 1
+  resources: {}
+  env:
+    SPRING_PROFILES_ACTIVE: prod
+    CORS_ALLOWED_ORIGIN_PATTERNS: https://example.com
+    JWT_ACCESS_TTL_MINUTES: "60"
+    JWT_REFRESH_TTL_MINUTES: "43200"
+    GOOGLE_CLIENT_ID: ""
+    APPLE_CLIENT_ID: ""
+    AUTH_EXPOSE_RESET_TOKEN: "false"
+    APP_PUBLIC_BASE_URL: https://example.com
+    MAILGUN_ENABLED: "false"
+    MAILGUN_BASE_URL: https://api.mailgun.net
+    MAILGUN_DOMAIN: ""
+    MAILGUN_FROM: ""
+    ONESIGNAL_ENABLED: "false"
+    ONESIGNAL_BASE_URL: https://onesignal.com
+    ONESIGNAL_APP_ID: ""
+    OPENAI_API_KEY: ""
+    OPENAI_BASE_URL: https://api.openai.com/v1
+    OPENAI_MODEL: gpt-4.1-mini
+    OPENAI_TEMPERATURE: "0.7"
+    OPENAI_MAX_COMPLETION_TOKENS: "700"
+    OPENAI_INPUT_COST_PER_1K: "0.0004"
+    OPENAI_OUTPUT_COST_PER_1K: "0.0016"
+    TURN_HOST: ""
+    TURN_PORT: "3478"
+    TURN_REALM: aigympro
+    TURN_TTL_SECONDS: "3600"
+
+pythonAi:
+  image: ghcr.io/owner/aigympro-python-ai:latest
+  replicas: 1
+  resources: {}
+  env:
+    ENVIRONMENT: production
+    DEBUG: "false"
+    LOG_LEVEL: INFO
+    CORS_ORIGINS: https://example.com
+    POSE_BACKEND: mediapipe
+    POSE_MODEL_COMPLEXITY: "1"
+    POSE_MIN_DETECTION_CONFIDENCE: "0.5"
+    POSE_MIN_TRACKING_CONFIDENCE: "0.5"
+    SESSION_TIMEOUT_SECONDS: "300"
+    MAX_CONCURRENT_SESSIONS: "100"
+    MAX_WS_MESSAGE_BYTES: "2000000"
+
+postgres:
+  image: postgres:16-alpine
+  storageSize: 10Gi
+  username: postgres
+  database: ai_gym_pro
+
+minio:
+  image: minio/minio:latest
+  storageSize: 10Gi
+  rootUser: minioadmin
+  bucket: aigympro-assets
+  region: us-east-1
+
+turn:
+  enabled: true
+  image: coturn/coturn:latest
+  realm: aigympro
+  port: 3478
+  minPort: 49160
+  maxPort: 49200
+
+ingress:
+  className: nginx
+  issuer: letsencrypt

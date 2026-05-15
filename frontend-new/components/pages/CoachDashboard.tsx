@@ -9,8 +9,8 @@ import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { Calendar, CheckCircle, MessageSquare, Users } from "lucide-react";
-import { coachApi, consultationsApi } from "@/lib/api";
-import type { CoachClientDetailResponse, CoachClientSummaryResponse, CoachDashboardResponse } from "@/types/api";
+import { coachApi, consultationsApi, workoutsApi } from "@/lib/api";
+import type { CoachClientDetailResponse, CoachClientSummaryResponse, CoachDashboardResponse, WorkoutPlanResponse } from "@/types/api";
 import { LoadingSpinner } from "../ui/loading-spinner";
 import { EmptyState } from "../ui/empty-state";
 import { toast } from "sonner";
@@ -20,11 +20,13 @@ export function CoachDashboard() {
   const [clients, setClients] = useState<CoachClientSummaryResponse[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [clientDetail, setClientDetail] = useState<CoachClientDetailResponse | null>(null);
+  const [workoutPlans, setWorkoutPlans] = useState<WorkoutPlanResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [slotSaving, setSlotSaving] = useState(false);
   const [noteSaving, setNoteSaving] = useState(false);
   const [taskSaving, setTaskSaving] = useState(false);
+  const [programSaving, setProgramSaving] = useState(false);
   const [slotForm, setSlotForm] = useState({
     coachType: "fitness",
     preferredFormat: "video",
@@ -34,14 +36,16 @@ export function CoachDashboard() {
   });
   const [noteForm, setNoteForm] = useState({ title: "", body: "" });
   const [taskForm, setTaskForm] = useState({ title: "", description: "", dueAt: "" });
+  const [programForm, setProgramForm] = useState({ workoutPlanId: "", notes: "", startsAt: "", endsAt: "" });
 
   useEffect(() => {
     const loadDashboard = async () => {
       try {
         setLoading(true);
-        const [dashboardData, clientData] = await Promise.all([coachApi.getDashboard(), coachApi.getClients()]);
+        const [dashboardData, clientData, plans] = await Promise.all([coachApi.getDashboard(), coachApi.getClients(), workoutsApi.getAll()]);
         setDashboard(dashboardData);
         setClients(clientData);
+        setWorkoutPlans(plans);
         setSelectedClientId((current) => current ?? clientData[0]?.userId ?? null);
       } catch (error) {
         console.error("Failed to load coach dashboard:", error);
@@ -158,6 +162,31 @@ export function CoachDashboard() {
     } catch (error) {
       console.error("Failed to update task status:", error);
       toast.error("Failed to update task");
+    }
+  };
+
+  const handleAssignProgram = async () => {
+    if (!selectedClientId || !programForm.workoutPlanId) {
+      toast.error("Select a workout plan.");
+      return;
+    }
+
+    try {
+      setProgramSaving(true);
+      await coachApi.createClientProgram(selectedClientId, {
+        workoutPlanId: programForm.workoutPlanId,
+        notes: programForm.notes.trim() || undefined,
+        startsAt: programForm.startsAt || undefined,
+        endsAt: programForm.endsAt || undefined,
+      });
+      setProgramForm({ workoutPlanId: "", notes: "", startsAt: "", endsAt: "" });
+      await refreshSelectedClient();
+      toast.success("Workout program assigned.");
+    } catch (error) {
+      console.error("Failed to assign client program:", error);
+      toast.error("Failed to assign program");
+    } finally {
+      setProgramSaving(false);
     }
   };
 
@@ -342,6 +371,73 @@ export function CoachDashboard() {
                   <DetailTile label="Fitness Level" value={clientDetail.client.fitnessLevel || "Not set"} />
                   <DetailTile label="Active Nutrition" value={clientDetail.client.currentCalories ? `${clientDetail.client.currentCalories} kcal` : "No plan"} />
                 </div>
+
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-semibold">Programming</h3>
+                    {clientDetail.programs.find((program) => program.status === "ACTIVE") ? (
+                      <Badge variant="outline">Active</Badge>
+                    ) : (
+                      <Badge variant="outline">No active program</Badge>
+                    )}
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
+                    <div>
+                      <Label>Workout plan</Label>
+                      <Select value={programForm.workoutPlanId} onValueChange={(value) => setProgramForm((current) => ({ ...current, workoutPlanId: value }))}>
+                        <SelectTrigger className="mt-1">
+                          <SelectValue placeholder="Select workout plan" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {workoutPlans.length === 0 ? <SelectItem value="__none__" disabled>No plans</SelectItem> : null}
+                          {workoutPlans.map((plan) => (
+                            <SelectItem key={plan.id} value={plan.id}>
+                              {plan.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-2 md:grid-cols-2">
+                      <div>
+                        <Label>Start</Label>
+                        <Input type="date" className="mt-1" value={programForm.startsAt} onChange={(e) => setProgramForm((current) => ({ ...current, startsAt: e.target.value }))} />
+                      </div>
+                      <div>
+                        <Label>End</Label>
+                        <Input type="date" className="mt-1" value={programForm.endsAt} onChange={(e) => setProgramForm((current) => ({ ...current, endsAt: e.target.value }))} />
+                      </div>
+                    </div>
+                    <div className="flex items-end">
+                      <Button onClick={handleAssignProgram} disabled={programSaving || !selectedClientId}>
+                        {programSaving ? "Assigning..." : "Assign"}
+                      </Button>
+                    </div>
+                  </div>
+                  <Textarea placeholder="Coach notes for this program (optional)" value={programForm.notes} onChange={(e) => setProgramForm((current) => ({ ...current, notes: e.target.value }))} />
+
+                  <div className="space-y-3">
+                    {clientDetail.programs.length === 0 ? (
+                      <p className="text-sm text-[#64748B]">No assigned programs yet.</p>
+                    ) : (
+                      clientDetail.programs.slice(0, 6).map((program) => (
+                        <div key={program.id} className="rounded-xl border p-4">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="font-medium">{program.workoutName}</div>
+                            <Badge variant="outline">{program.status}</Badge>
+                          </div>
+                          <div className="mt-1 text-sm text-[#64748B]">
+                            Assigned: {new Date(program.assignedAt).toLocaleString()}
+                            {program.startsAt ? ` • Start: ${program.startsAt}` : ""}
+                            {program.endsAt ? ` • End: ${program.endsAt}` : ""}
+                          </div>
+                          {program.notes ? <div className="mt-2 text-sm text-[#475569]">{program.notes}</div> : null}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
 
                 <section className="space-y-3">
                   <h3 className="font-semibold">Consultations</h3>

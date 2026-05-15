@@ -44,7 +44,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry && typeof window !== 'undefined') {
       // Don't try to refresh if already on login/register pages
       const currentPath = window.location.pathname;
-      if (currentPath === '/login' || currentPath === '/register') {
+      if (currentPath === '/login' || currentPath === '/register' || currentPath === '/forgot-password' || currentPath === '/reset-password') {
         return Promise.reject(error);
       }
 

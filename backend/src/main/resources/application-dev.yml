@@ -25,6 +25,8 @@ spring:
       max-request-size: 60MB
 
 app:
+  name: ${APP_NAME:AI Gym Pro}
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:3000}
   cors:
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://localhost:3002,http://localhost:8080}
   jwt:
@@ -41,6 +43,11 @@ app:
     region: ${STORAGE_REGION:us-east-1}
     bucket: ${STORAGE_BUCKET:aigympro-assets}
     public-base-url: ${STORAGE_PUBLIC_BASE_URL:http://localhost:9000/aigympro-assets}
+  oauth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+    apple:
+      client-id: ${APPLE_CLIENT_ID:}
   openai:
     api-key: ${OPENAI_API_KEY:}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
@@ -49,6 +56,24 @@ app:
     max-completion-tokens: ${OPENAI_MAX_COMPLETION_TOKENS:700}
     input-cost-per-1k: ${OPENAI_INPUT_COST_PER_1K:0.0004}
     output-cost-per-1k: ${OPENAI_OUTPUT_COST_PER_1K:0.0016}
+  mailgun:
+    enabled: ${MAILGUN_ENABLED:false}
+    base-url: ${MAILGUN_BASE_URL:https://api.mailgun.net}
+    api-key: ${MAILGUN_API_KEY:}
+    domain: ${MAILGUN_DOMAIN:}
+    from: ${MAILGUN_FROM:}
+  onesignal:
+    enabled: ${ONESIGNAL_ENABLED:false}
+    base-url: ${ONESIGNAL_BASE_URL:https://onesignal.com}
+    app-id: ${ONESIGNAL_APP_ID:}
+    rest-api-key: ${ONESIGNAL_REST_API_KEY:}
+  rtc:
+    turn:
+      host: ${TURN_HOST:localhost}
+      port: ${TURN_PORT:3478}
+      realm: ${TURN_REALM:aigympro}
+      secret: ${TURN_SECRET:CHANGE_ME_TURN_SECRET}
+      ttl-seconds: ${TURN_TTL_SECONDS:3600}
 
 server:
   port: ${SERVER_PORT:8080}

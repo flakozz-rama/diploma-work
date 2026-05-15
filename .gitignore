@@ -50,6 +50,7 @@ python-ai/.mypy_cache/
 
 # Java / Gradle / backend
 backend/.gradle/
+backend/.gradle-user-home/
 backend/build/
 backend/out/
 backend/bin/

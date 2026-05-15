@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 
 from app.config import Settings, get_settings
 
@@ -80,3 +80,25 @@ def set_exercise_registry(registry):
 
 
 ExerciseRegistryDep = Annotated[object, Depends(get_exercise_registry)]
+
+
+def verify_api_key(
+    settings: SettingsDep,
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+) -> None:
+    """
+    Optional API key protection.
+
+    If settings.api_key is empty -> auth disabled.
+    Otherwise require `X-API-Key` header to match.
+    """
+    if not settings.api_key:
+        return
+    if not x_api_key or x_api_key != settings.api_key:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid API key",
+        )
+
+
+VerifyApiKeyDep = Annotated[None, Depends(verify_api_key)]

@@ -143,6 +143,74 @@ public class SessionController {
         return sessionService.getHistory(userId, limit, offset);
     }
 
+    @Operation(summary = "Submit AI exercise analysis", description = "Attach AI analysis summary (from Python AI service) to a workout session")
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "201", description = "Analysis saved",
+            content = @Content(schema = @Schema(implementation = ExerciseAnalysisResponse.class))),
+        @ApiResponse(responseCode = "400", description = "Invalid input data", content = @Content),
+        @ApiResponse(responseCode = "401", description = "Unauthorized", content = @Content),
+        @ApiResponse(responseCode = "403", description = "Not authorized", content = @Content),
+        @ApiResponse(responseCode = "404", description = "Session not found", content = @Content)
+    })
+    @PostMapping("/{id}/exercise-analyses")
+    public ResponseEntity<ExerciseAnalysisResponse> submitExerciseAnalysis(
+        Authentication auth,
+        @Parameter(description = "Session ID") @PathVariable UUID id,
+        @Valid @RequestBody ExerciseAnalysisRequest request
+    ) {
+        UUID userId = extractUserId(auth);
+        ExerciseAnalysisResponse response = sessionService.submitExerciseAnalysis(id, userId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @Operation(summary = "List AI exercise analyses", description = "List AI analyses attached to a workout session")
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Analyses returned",
+            content = @Content(schema = @Schema(implementation = ExerciseAnalysisResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized", content = @Content),
+        @ApiResponse(responseCode = "403", description = "Not authorized", content = @Content),
+        @ApiResponse(responseCode = "404", description = "Session not found", content = @Content)
+    })
+    @GetMapping("/{id}/exercise-analyses")
+    public List<ExerciseAnalysisResponse> listExerciseAnalyses(
+        Authentication auth,
+        @Parameter(description = "Session ID") @PathVariable UUID id
+    ) {
+        UUID userId = extractUserId(auth);
+        return sessionService.getExerciseAnalyses(id, userId);
+    }
+
+    @Operation(summary = "Apply AI recommendation", description = "Mark an AI analysis as the latest recommendation for the given exercise type")
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Recommendation applied",
+            content = @Content(schema = @Schema(implementation = ExerciseRecommendationResponse.class))),
+        @ApiResponse(responseCode = "400", description = "Invalid input data", content = @Content),
+        @ApiResponse(responseCode = "401", description = "Unauthorized", content = @Content),
+        @ApiResponse(responseCode = "403", description = "Not authorized", content = @Content),
+        @ApiResponse(responseCode = "404", description = "Session/analysis not found", content = @Content)
+    })
+    @PostMapping("/{id}/exercise-analyses/{analysisId}/apply")
+    public ExerciseRecommendationResponse applyExerciseRecommendation(
+        Authentication auth,
+        @Parameter(description = "Session ID") @PathVariable UUID id,
+        @Parameter(description = "Exercise analysis ID") @PathVariable UUID analysisId
+    ) {
+        UUID userId = extractUserId(auth);
+        return sessionService.applyLatestExerciseRecommendation(id, analysisId, userId);
+    }
+
+    @Operation(summary = "List current recommendations", description = "List the latest applied recommendations per exercise type")
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Recommendations returned",
+            content = @Content(schema = @Schema(implementation = ExerciseRecommendationResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized", content = @Content)
+    })
+    @GetMapping("/recommendations")
+    public List<ExerciseRecommendationResponse> listRecommendations(Authentication auth) {
+        UUID userId = extractUserId(auth);
+        return sessionService.listExerciseRecommendations(userId);
+    }
+
     private UUID extractUserId(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");

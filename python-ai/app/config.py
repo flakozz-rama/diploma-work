@@ -32,7 +32,8 @@ class Settings(BaseSettings):
         return v
 
     # Pose Estimation
-    pose_backend: Literal["mediapipe", "movenet"] = "mediapipe"
+    # Only MediaPipe backend is implemented in this repo at the moment.
+    pose_backend: Literal["mediapipe"] = "mediapipe"
     pose_model_complexity: int = Field(default=1, ge=0, le=2)
     pose_min_detection_confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     pose_min_tracking_confidence: float = Field(default=0.5, ge=0.0, le=1.0)
@@ -54,6 +55,13 @@ class Settings(BaseSettings):
     # Spring Boot Backend
     backend_url: str = "http://localhost:8080"
     backend_api_key: str = ""
+
+    # Optional API-key protection for this service (HTTP + WebSocket).
+    # If empty, auth is disabled.
+    api_key: str = ""
+
+    # WebSocket / ingest limits (basic DoS protection)
+    max_ws_message_bytes: int = Field(default=2_000_000, ge=1_000)  # ~2MB
 
 
 @lru_cache

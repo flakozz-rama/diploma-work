@@ -3,7 +3,7 @@ import { Preferences } from '@capacitor/preferences';
 /**
  * In-memory cache for tokens (synchronous access for axios interceptors)
  */
-let tokenCache: { [key: string]: string } = {};
+const tokenCache: Record<string, string> = {};
 let initialized = false;
 
 /**

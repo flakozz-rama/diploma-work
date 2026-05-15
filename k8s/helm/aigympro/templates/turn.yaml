@@ -1,0 +1,35 @@
+{{- if .Values.turn.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: turn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: turn
+  template:
+    metadata:
+      labels:
+        app: turn
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: turn
+          image: {{ .Values.turn.image | quote }}
+          args:
+            - -n
+            - --log-file=stdout
+            - --fingerprint
+            - --realm={{ .Values.turn.realm }}
+            - --use-auth-secret
+            - --static-auth-secret={{ required "secrets.turnSecret is required" .Values.secrets.turnSecret }}
+            - --no-multicast-peers
+            - --no-cli
+            - --no-tls
+            - --no-dtls
+            - --listening-port={{ .Values.turn.port }}
+            - --min-port={{ .Values.turn.minPort }}
+            - --max-port={{ .Values.turn.maxPort }}
+{{- end }}

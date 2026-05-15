@@ -4,6 +4,8 @@ import com.aigympro.backend.auth.AuthUtils;
 import com.aigympro.backend.coach.dto.CoachClientDetailResponse;
 import com.aigympro.backend.coach.dto.CoachClientNoteCreateRequest;
 import com.aigympro.backend.coach.dto.CoachClientNoteResponse;
+import com.aigympro.backend.coach.dto.CoachClientProgramCreateRequest;
+import com.aigympro.backend.coach.dto.CoachClientProgramResponse;
 import com.aigympro.backend.coach.dto.CoachClientSummaryResponse;
 import com.aigympro.backend.coach.dto.CoachClientTaskCreateRequest;
 import com.aigympro.backend.coach.dto.CoachClientTaskResponse;
@@ -48,6 +50,22 @@ public class CoachController {
     public CoachClientDetailResponse getClient(Authentication auth, @PathVariable UUID id) {
         AuthUtils.requireAnyRole(auth, "COACH", "ADMIN");
         return coachService.getClient(id);
+    }
+
+    @GetMapping("/clients/{id}/programs")
+    public List<CoachClientProgramResponse> getClientPrograms(Authentication auth, @PathVariable UUID id) {
+        AuthUtils.requireAnyRole(auth, "COACH", "ADMIN");
+        return coachService.getClientPrograms(id);
+    }
+
+    @PostMapping("/clients/{id}/programs")
+    public CoachClientProgramResponse createClientProgram(
+        Authentication auth,
+        @PathVariable UUID id,
+        @Valid @RequestBody CoachClientProgramCreateRequest request
+    ) {
+        AuthUtils.requireAnyRole(auth, "COACH", "ADMIN");
+        return coachService.createClientProgram(AuthUtils.extractUserId(auth), id, request);
     }
 
     @PostMapping("/clients/{id}/notes")

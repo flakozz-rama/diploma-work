@@ -3,12 +3,15 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { authService, UserInfo } from '@/lib/services/auth.service';
 import { storage } from '@/lib/storage';
+import { loginOneSignal, logoutOneSignal } from '@/lib/onesignal';
 import { toast } from 'sonner';
 
 interface AuthContextType {
   user: UserInfo | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
+  loginWithApple: (identityToken: string) => Promise<void>;
   register: (email: string, password: string, firstName?: string, lastName?: string) => Promise<void>;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
@@ -28,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // Don't check auth on public pages
       if (typeof window !== 'undefined') {
-        const publicPaths = ['/login', '/register'];
+        const publicPaths = ['/login', '/register', '/forgot-password', '/reset-password'];
         const currentPath = window.location.pathname;
         if (!publicPaths.includes(currentPath)) {
           await checkAuth();
@@ -46,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Cookies are sent automatically, just try to get user info
       const userInfo = await authService.me();
       setUser(userInfo);
+      await loginOneSignal(userInfo.id);
     } catch (error) {
       console.error('Auth check failed:', error);
       // User is not authenticated
@@ -60,9 +64,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Cookies are set by backend, just get user info
       const userInfo = await authService.me();
       setUser(userInfo);
+      await loginOneSignal(userInfo.id);
       toast.success('Successfully logged in!');
     } catch (error: any) {
       const message = error.response?.data?.message || 'Login failed';
+      toast.error(message);
+      throw error;
+    }
+  };
+
+  const loginWithGoogle = async (idToken: string) => {
+    try {
+      await authService.loginWithGoogle({ idToken });
+      const userInfo = await authService.me();
+      setUser(userInfo);
+      await loginOneSignal(userInfo.id);
+      toast.success('Successfully logged in with Google!');
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Google login failed';
+      toast.error(message);
+      throw error;
+    }
+  };
+
+  const loginWithApple = async (identityToken: string) => {
+    try {
+      await authService.loginWithApple({ identityToken });
+      const userInfo = await authService.me();
+      setUser(userInfo);
+      await loginOneSignal(userInfo.id);
+      toast.success('Successfully logged in with Apple!');
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Apple login failed';
       toast.error(message);
       throw error;
     }
@@ -74,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Cookies are set by backend, just get user info
       const userInfo = await authService.me();
       setUser(userInfo);
+      await loginOneSignal(userInfo.id);
       toast.success('Successfully registered!');
     } catch (error: any) {
       const message = error.response?.data?.message || 'Registration failed';
@@ -86,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authService.logout();
       setUser(null);
+      await logoutOneSignal();
       toast.success('Successfully logged out');
     } catch (error) {
       console.error('Logout failed:', error);
@@ -98,6 +133,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         loading,
         login,
+        loginWithGoogle,
+        loginWithApple,
         register,
         logout,
         isAuthenticated: !!user,
