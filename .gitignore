@@ -37,6 +37,7 @@ frontend-new/yarn-debug.log*
 frontend-new/yarn-error.log*
 frontend-new/*.tsbuildinfo
 frontend-new/next-env.d.ts
+frontend-new/.npm-cache/
 
 # Python / AI service
 python-ai/venv/

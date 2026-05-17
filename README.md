@@ -334,7 +334,7 @@ POSE_BACKEND=mediapipe
 MAX_CONCURRENT_SESSIONS=100
 ```
 
-See `.env.example` files in each directory for full configuration options.
+See `.env.example` files inside each service directory (`backend/`, `frontend-new/`, `python-ai/`, `infra/`) for full configuration options.
 
 ## 🛠️ Tech Stack
 

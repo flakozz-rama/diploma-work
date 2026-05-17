@@ -28,6 +28,7 @@ backend:
     GOOGLE_CLIENT_ID: ""
     APPLE_CLIENT_ID: ""
     AUTH_EXPOSE_RESET_TOKEN: "false"
+    APP_NAME: AI Gym Pro
     APP_PUBLIC_BASE_URL: https://example.com
     MAILGUN_ENABLED: "false"
     MAILGUN_BASE_URL: https://api.mailgun.net
