@@ -67,7 +67,7 @@ jobs:
 
             export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
-            cd "${DEPLOY_PATH:-/opt/www/diploma-work}"
+            cd "${DEPLOY_PATH:-/home/ec2-user/opt/www/diploma-work}"
             git fetch origin main
             git reset --hard origin/main
 
@@ -79,10 +79,20 @@ jobs:
               --docker-password="${GHCR_TOKEN}" \
               --dry-run=client -o yaml | kubectl apply -f -
 
-            helm upgrade --install aigympro k8s/helm/aigympro -n aigympro -f k8s/helm/values-prod.yaml \
-              --set "global.imagePullSecrets[0].name=ghcr-pull" \
-              --set "backend.image=ghcr.io/${{ github.repository_owner }}/aigympro-backend:${{ github.sha }}" \
-              --set "frontend.image=ghcr.io/${{ github.repository_owner }}/aigympro-frontend:${{ github.sha }}" \
+            SECRETS_VALUES_PATH="${HELM_SECRETS_VALUES_PATH:-/home/ec2-user/opt/www/aigympro/values-prod.secrets.yaml}"
+
+            HELM_ARGS=(upgrade --install aigympro k8s/helm/aigympro -n aigympro -f k8s/helm/values-prod.yaml)
+            if [ -f "${SECRETS_VALUES_PATH}" ]; then
+              HELM_ARGS+=(-f "${SECRETS_VALUES_PATH}")
+            fi
+
+            HELM_ARGS+=(
+              --set "global.imagePullSecrets[0].name=ghcr-pull"
+              --set "backend.image=ghcr.io/${{ github.repository_owner }}/aigympro-backend:${{ github.sha }}"
+              --set "frontend.image=ghcr.io/${{ github.repository_owner }}/aigympro-frontend:${{ github.sha }}"
               --set "pythonAi.image=ghcr.io/${{ github.repository_owner }}/aigympro-python-ai:${{ github.sha }}"
+            )
+
+            helm "${HELM_ARGS[@]}"
 
             kubectl -n aigympro rollout restart deploy/backend deploy/frontend deploy/python-ai || true
