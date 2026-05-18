@@ -33,8 +33,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Don't check auth on public pages
         if (typeof window !== 'undefined') {
           const publicPaths = ['/login', '/register', '/forgot-password', '/reset-password'];
-          const currentPath = window.location.pathname;
-          if (!publicPaths.includes(currentPath)) {
+          const pathname = window.location.pathname;
+
+          const isPublicPage = publicPaths.some(path =>
+            pathname.startsWith(path)
+          );
+
+          if (!isPublicPage) {
             await checkAuth();
           } else {
             setLoading(false);
