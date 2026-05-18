@@ -62,9 +62,15 @@ apiClient.interceptors.response.use(
         }
 
         const tokens = JSON.parse(stored);
-        const response = await axios.post(`${API_URL}/auth/refresh`, {
-          refreshToken: tokens.refreshToken
-        });
+        const response = await axios.post(
+          `${API_URL}/auth/refresh`,
+          { refreshToken: tokens.refreshToken },
+          {
+            timeout: 15000,
+            withCredentials: true,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
 
         // Save new tokens
         await storage.setItem('auth_tokens', JSON.stringify(response.data));

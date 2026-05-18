@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 
 /**
@@ -6,6 +7,26 @@ import { Preferences } from '@capacitor/preferences';
 const tokenCache: Record<string, string> = {};
 let initialized = false;
 
+function isNativePlatform(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_resolve, reject) => {
+    timeoutId = setTimeout(() => reject(new Error(`Storage timeout after ${ms}ms`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
 /**
  * Initialize storage by loading tokens into memory cache
  */
@@ -13,11 +34,17 @@ async function initStorage() {
   if (initialized) return;
 
   try {
-    // Load auth tokens into cache
-    const { value } = await Preferences.get({ key: 'auth_tokens' });
-    if (value) {
-      tokenCache['auth_tokens'] = value;
-      console.log('Tokens loaded into cache from storage');
+    // Web-first: avoid Capacitor Preferences hangs in some browser contexts.
+    if (!isNativePlatform() && typeof window !== 'undefined') {
+      const value = localStorage.getItem('auth_tokens');
+      if (value) tokenCache['auth_tokens'] = value;
+    } else {
+      // Load auth tokens into cache
+      const { value } = await withTimeout(Preferences.get({ key: 'auth_tokens' }), 1500);
+      if (value) {
+        tokenCache['auth_tokens'] = value;
+        console.log('Tokens loaded into cache from storage');
+      }
     }
   } catch (error) {
     console.error('Failed to initialize storage:', error);
@@ -50,8 +77,12 @@ export const storage = {
     tokenCache[key] = value;
 
     try {
-      // Use Capacitor Preferences (works on both web and mobile)
-      await Preferences.set({ key, value });
+      if (!isNativePlatform() && typeof window !== 'undefined') {
+        localStorage.setItem(key, value);
+        return;
+      }
+      // Use Capacitor Preferences (native)
+      await withTimeout(Preferences.set({ key, value }), 1500);
     } catch (error) {
       console.error('Storage setItem error:', error);
       // Fallback to localStorage
@@ -68,8 +99,13 @@ export const storage = {
     }
 
     try {
-      // Use Capacitor Preferences (works on both web and mobile)
-      const { value } = await Preferences.get({ key });
+      if (!isNativePlatform() && typeof window !== 'undefined') {
+        const value = localStorage.getItem(key);
+        if (value) tokenCache[key] = value;
+        return value;
+      }
+      // Use Capacitor Preferences (native)
+      const { value } = await withTimeout(Preferences.get({ key }), 1500);
       if (value) {
         tokenCache[key] = value; // Update cache
       }
@@ -98,8 +134,12 @@ export const storage = {
     delete tokenCache[key];
 
     try {
-      // Use Capacitor Preferences (works on both web and mobile)
-      await Preferences.remove({ key });
+      if (!isNativePlatform() && typeof window !== 'undefined') {
+        localStorage.removeItem(key);
+        return;
+      }
+      // Use Capacitor Preferences (native)
+      await withTimeout(Preferences.remove({ key }), 1500);
     } catch (error) {
       console.error('Storage removeItem error:', error);
       // Fallback to localStorage
