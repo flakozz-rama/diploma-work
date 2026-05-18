@@ -19,6 +19,7 @@ import { consultationsApi, filesApi, supportApi } from "@/lib/api";
 import type { ConsultationActivityResponse, ConsultationMessageResponse, ConsultationResponse, SupportOverviewResponse, SupportReportResponse } from "@/types/api";
 import { LoadingSpinner } from "../ui/loading-spinner";
 import { toast } from "sonner";
+import { getApiBaseUrl } from "@/lib/config";
 
 export function SupportDashboard() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
@@ -78,7 +79,7 @@ export function SupportDashboard() {
   const connectWs = useCallback((ticketId: string) => {
     disconnectWs();
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const apiUrl = getApiBaseUrl();
       const wsBase = apiUrl.replace(/^http/i, "ws");
       const ws = new WebSocket(`${wsBase}/ws/consultations/${ticketId}`);
       ws.onopen = () => setWsConnected(true);

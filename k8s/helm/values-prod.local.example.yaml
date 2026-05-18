@@ -1,0 +1,120 @@
+## Local overrides for production deployment (DO NOT COMMIT real secrets).
+## Copy to `values-prod.local.yaml`, fill values, then deploy:
+## helm upgrade --install aigympro k8s/helm/aigympro -n aigympro \
+##   -f k8s/helm/values-prod.yaml -f k8s/helm/values-prod.local.yaml
+
+global:
+  # Main HTTPS domain for the web client (Ingress host)
+  domain: app.aigym.pro
+
+  # If GHCR packages are private, create a docker-registry secret and reference it here.
+  # Example:
+  # imagePullSecrets:
+  #   - name: ghcr-pull
+  imagePullSecrets:
+    - name: ghcr-pull
+
+secrets:
+  # REQUIRED: JWT secret MUST be Base64
+  jwtSecret: "REPLACE_WITH_BASE64_JWT_SECRET"
+
+  # REQUIRED: Postgres password (used by DB + backend)
+  postgresPassword: "REPLACE_WITH_POSTGRES_PASSWORD"
+
+  # REQUIRED: MinIO root password
+  minioRootPassword: "REPLACE_WITH_MINIO_ROOT_PASSWORD"
+
+  # REQUIRED: TURN static auth secret (coturn + backend credentials generation)
+  turnSecret: "REPLACE_WITH_TURN_SECRET"
+
+  # OPTIONAL: OpenAI
+  openaiApiKey: ""
+
+  # OPTIONAL: Mailgun
+  mailgunApiKey: ""
+
+  # OPTIONAL: OneSignal (REST API key for server-side push)
+  onesignalRestApiKey: ""
+
+  # OPTIONAL: Bootstrap admin password (used only if BOOTSTRAP_ADMIN_ENABLED=true)
+  bootstrapAdminPassword: ""
+
+# Pin images to immutable tags (recommended: full git SHA)
+frontend:
+  image: ghcr.io/flakozz-rama/aigympro-frontend:REPLACE_WITH_FULL_GIT_SHA
+
+backend:
+  image: ghcr.io/flakozz-rama/aigympro-backend:REPLACE_WITH_FULL_GIT_SHA
+  env:
+    SPRING_PROFILES_ACTIVE: prod
+
+    # Public URLs
+    APP_NAME: "AI Gym Pro"
+    APP_PUBLIC_BASE_URL: "https://app.aigym.pro"
+
+    # CORS
+    CORS_ALLOWED_ORIGIN_PATTERNS: "https://app.aigym.pro"
+
+    # OAuth (set when ready)
+    GOOGLE_CLIENT_ID: ""
+    APPLE_CLIENT_ID: ""
+
+    # TURN
+    TURN_HOST: "turn.aigym.pro"
+    TURN_PORT: "3478"
+    TURN_REALM: "aigympro"
+    TURN_TTL_SECONDS: "3600"
+
+    # Mailgun (email notifications)
+    MAILGUN_ENABLED: "false"
+    MAILGUN_BASE_URL: "https://api.mailgun.net"
+    MAILGUN_DOMAIN: ""
+    MAILGUN_FROM: "AI Gym Pro <no-reply@aigym.pro>"
+
+    # OneSignal (mobile push)
+    ONESIGNAL_ENABLED: "false"
+    ONESIGNAL_BASE_URL: "https://onesignal.com"
+    ONESIGNAL_APP_ID: ""
+
+    # OpenAI tuning (optional)
+    OPENAI_BASE_URL: "https://api.openai.com/v1"
+    OPENAI_MODEL: "gpt-4.1-mini"
+    OPENAI_TEMPERATURE: "0.7"
+    OPENAI_MAX_COMPLETION_TOKENS: "700"
+    OPENAI_INPUT_COST_PER_1K: "0.0004"
+    OPENAI_OUTPUT_COST_PER_1K: "0.0016"
+
+    # Optional: create seed users on startup (if you don't use the SQL seed migration)
+    BOOTSTRAP_ADMIN_ENABLED: "false"
+    BOOTSTRAP_ADMIN_EMAIL: ""
+    BOOTSTRAP_ADMIN_ROLES: "ADMIN,SUPPORT"
+    BOOTSTRAP_COACH_EMAIL: ""
+    BOOTSTRAP_COACH_ROLES: "COACH"
+    BOOTSTRAP_SUPPORT_EMAIL: ""
+    BOOTSTRAP_SUPPORT_ROLES: "SUPPORT"
+
+pythonAi:
+  image: ghcr.io/flakozz-rama/aigympro-python-ai:REPLACE_WITH_FULL_GIT_SHA
+  env:
+    # Must allow your frontend origin
+    CORS_ORIGINS: "https://app.aigym.pro"
+
+    # Optional API key protection for AI service
+    API_KEY: ""
+
+postgres:
+  # Increase if you want
+  storageSize: 20Gi
+
+minio:
+  storageSize: 20Gi
+  bucket: aigympro-assets
+  region: us-east-1
+
+turn:
+  enabled: true
+  realm: aigympro
+  port: 3478
+  minPort: 49160
+  maxPort: 49200
+

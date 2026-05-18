@@ -26,18 +26,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Initialize storage first to load tokens into cache
     const initializeAuth = async () => {
-      await storage.init();
-      console.log('Storage initialized');
+      try {
+        await storage.init();
+        console.log('Storage initialized');
 
-      // Don't check auth on public pages
-      if (typeof window !== 'undefined') {
-        const publicPaths = ['/login', '/register', '/forgot-password', '/reset-password'];
-        const currentPath = window.location.pathname;
-        if (!publicPaths.includes(currentPath)) {
-          await checkAuth();
+        // Don't check auth on public pages
+        if (typeof window !== 'undefined') {
+          const publicPaths = ['/login', '/register', '/forgot-password', '/reset-password'];
+          const currentPath = window.location.pathname;
+          if (!publicPaths.includes(currentPath)) {
+            await checkAuth();
+          } else {
+            setLoading(false);
+          }
         } else {
           setLoading(false);
         }
+      } catch (error) {
+        console.error('Auth init failed:', error);
+        setLoading(false);
       }
     };
 

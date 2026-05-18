@@ -90,6 +90,11 @@ spec:
                 secretKeyRef:
                   name: aigympro-secrets
                   key: ONESIGNAL_REST_API_KEY
+            - name: BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aigympro-secrets
+                  key: BOOTSTRAP_ADMIN_PASSWORD
             {{- range $k, $v := .Values.backend.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}

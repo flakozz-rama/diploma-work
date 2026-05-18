@@ -21,6 +21,9 @@ python-ai/.env
 python-ai/.env.*
 !python-ai/.env.example
 
+# k8s local overrides (do not commit real prod secrets)
+k8s/helm/values-prod.local.yaml
+
 # Node / frontend
 node_modules/
 frontend-new/node_modules/

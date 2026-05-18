@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { storage } from "@/lib/storage";
 import { rtcApi } from "@/lib/api";
+import { getApiBaseUrl } from "@/lib/config";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -15,7 +16,7 @@ type SignalMessage =
   | { type: "error"; code?: string; message?: string };
 
 function buildWsUrl(consultationId: string, token: string | null) {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const apiUrl = getApiBaseUrl();
   const wsBase = apiUrl.replace(/^http/i, "ws");
   const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
   return `${wsBase}/ws/video/${consultationId}${tokenParam}`;

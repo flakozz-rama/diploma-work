@@ -13,6 +13,7 @@ import { Textarea } from "../ui/textarea";
 import { MessageSquare, Paperclip, Send, Users, Video } from "lucide-react";
 import { consultationsApi, filesApi, profileApi } from "@/lib/api";
 import { storage } from "@/lib/storage";
+import { getApiBaseUrl } from "@/lib/config";
 import type {
   ConsultationActivityResponse,
   ConsultationMessageResponse,
@@ -120,7 +121,7 @@ export function Consultations() {
   const connectWs = useCallback((consultationId: string) => {
     disconnectWs();
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const apiUrl = getApiBaseUrl();
       const wsBase = apiUrl.replace(/^http/i, "ws");
       let token: string | null = null;
       try {
@@ -175,7 +176,7 @@ export function Consultations() {
   const handleDownloadIcs = async () => {
     if (!selectedRequest) return;
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const apiUrl = getApiBaseUrl();
       const response = await fetch(`${apiUrl}/api/consultations/${selectedRequest.id}/invite.ics`, {
         credentials: "include",
         headers: {
