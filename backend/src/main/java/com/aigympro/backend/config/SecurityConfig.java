@@ -81,7 +81,17 @@ public class SecurityConfig {
                         "/auth/refresh",
                         "/auth/logout",
                         "/auth/forgot-password",
-                        "/auth/reset-password"
+                        "/auth/reset-password",
+
+                        // Some deployments mount backend under /api via reverse proxy.
+                        // Allow both variants to avoid accidental 401s.
+                        "/api/auth/register",
+                        "/api/auth/login",
+                        "/api/auth/oauth/**",
+                        "/api/auth/refresh",
+                        "/api/auth/logout",
+                        "/api/auth/forgot-password",
+                        "/api/auth/reset-password"
                 ).permitAll()
 
                 // healthcheck (for k8s / load balancers)

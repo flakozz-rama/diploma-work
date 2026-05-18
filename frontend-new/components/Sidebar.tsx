@@ -1,58 +1,19 @@
 "use client";
 
-import { Home, Apple, Dumbbell, MessageSquare, User, Users, Shield, Headphones, ChevronLeft, ChevronRight, Camera, TrendingUp } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "./ui/utils";
 import { Button } from "./ui/button";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSidebar } from "@/contexts/SidebarContext";
+import { getNavItems } from "@/lib/navigation";
 
 export function Sidebar() {
   const { collapsed, setCollapsed } = useSidebar();
   const pathname = usePathname();
   const { user } = useAuth();
-
-  const getUserMenuItems = () => {
-    const userRole = user?.roles?.[0]?.toLowerCase() || 'user';
-
-    const items = [
-      { id: 'dashboard', label: 'Dashboard', icon: Home, href: '/dashboard' },
-      { id: 'ai-camera', label: 'AI Camera', icon: Camera, href: '/ai-camera' },
-      { id: 'workouts', label: 'Workouts', icon: Dumbbell, href: '/workouts' },
-      { id: 'progress', label: 'Progress', icon: TrendingUp, href: '/progress' },
-      { id: 'nutrition', label: 'Nutrition', icon: Apple, href: '/nutrition' },
-      { id: 'consultations', label: 'Consultations', icon: MessageSquare, href: '/consultations' },
-      { id: 'profile', label: 'Profile', icon: User, href: '/profile' },
-    ];
-
-    if (userRole === 'coach') {
-      return [
-        { id: 'coach-dashboard', label: 'Coach Dashboard', icon: Dumbbell, href: '/coach-dashboard' },
-        { id: 'consultations', label: 'Consultations', icon: MessageSquare, href: '/consultations' },
-        { id: 'profile', label: 'Profile', icon: User, href: '/profile' },
-      ];
-    }
-
-    if (userRole === 'admin') {
-      return [
-        { id: 'admin-users', label: 'User Management', icon: Users, href: '/admin-users' },
-        { id: 'admin-content', label: 'Content Moderation', icon: Shield, href: '/admin-content' },
-        { id: 'profile', label: 'Profile', icon: User, href: '/profile' },
-      ];
-    }
-
-    if (userRole === 'support') {
-      return [
-        { id: 'support-dashboard', label: 'Support Tickets', icon: Headphones, href: '/support-dashboard' },
-        { id: 'profile', label: 'Profile', icon: User, href: '/profile' },
-      ];
-    }
-
-    return items;
-  };
-
-  const menuItems = getUserMenuItems();
+  const menuItems = getNavItems(user);
 
   return (
     <aside
@@ -83,7 +44,7 @@ export function Sidebar() {
           <nav className="space-y-1 px-2">
             {menuItems.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.href;
+              const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/"));
 
               return (
                 <Link key={item.id} href={item.href}>
