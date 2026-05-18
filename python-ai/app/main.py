@@ -70,8 +70,6 @@ app.add_middleware(
 )
 
 
-# Health check endpoint
-@app.get("/health")
 async def health_check():
     from app.deps import get_pose_backend, get_session_manager
 
@@ -95,13 +93,16 @@ async def health_check():
             active_sessions=0,
         )
 
+app.add_api_route("/health", health_check, methods=["GET"])
+if settings.base_path:
+    app.add_api_route(f"{settings.base_path}/health", health_check, methods=["GET"])
 
 # Include API routers
 from app.api.http import router as http_router
 from app.api.websocket import router as ws_router
 
-app.include_router(http_router, prefix="/api/v1")
-app.include_router(ws_router)
+app.include_router(http_router, prefix=f"{settings.base_path}/api/v1")
+app.include_router(ws_router, prefix=settings.base_path)
 
 
 if __name__ == "__main__":

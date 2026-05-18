@@ -16,6 +16,21 @@ class Settings(BaseSettings):
     app_name: str = "AI Gym Pro - Pose Analysis Service"
     app_version: str = "1.0.0"
     debug: bool = False
+    # Optional base path when running behind a reverse proxy (e.g. ingress routing /ai -> this service)
+    # Example: "/ai"
+    base_path: str = ""
+
+    @field_validator("base_path", mode="before")
+    @classmethod
+    def normalize_base_path(cls, v):
+        if v is None:
+            return ""
+        s = str(v).strip()
+        if not s:
+            return ""
+        if not s.startswith("/"):
+            s = "/" + s
+        return s.rstrip("/")
 
     # Server
     host: str = "0.0.0.0"
