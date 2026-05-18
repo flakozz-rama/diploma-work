@@ -31,6 +31,7 @@ spec:
       containers:
         - name: frontend
           image: {{ .Values.frontend.image | quote }}
+          imagePullPolicy: Always
           ports:
             - containerPort: 3000
           env:

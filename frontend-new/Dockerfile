@@ -24,13 +24,16 @@ ENV NODE_ENV=production
 
 COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
+# Static export output (because next.config.js uses `output: 'export'`)
+COPY --from=builder /app/out ./out
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/next.config.js ./next.config.js
+
+# Tiny static file server
+RUN npm i -g serve@14
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
   CMD wget -qO- http://localhost:3000 >/dev/null || exit 1
 
-CMD ["npm", "run", "start"]
+CMD ["serve", "-s", "out", "-l", "3000"]
