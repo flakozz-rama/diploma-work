@@ -107,6 +107,9 @@ public class SecurityConfig {
                         "/swagger-ui.html"
                 ).permitAll()
 
+                // allow Spring Boot error dispatcher to return correct status codes
+                .requestMatchers("/error").permitAll()
+
                 // public workout endpoints (GET only)
                 .requestMatchers("GET", "/api/workouts", "/api/workouts/**").permitAll()
 

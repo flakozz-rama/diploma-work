@@ -95,9 +95,36 @@ spec:
                 secretKeyRef:
                   name: aigympro-secrets
                   key: BOOTSTRAP_ADMIN_PASSWORD
-            {{- range $k, $v := .Values.backend.env }}
+            {{- /*
+                Rendering env from a map without ordering causes noisy diffs and can break kubectl patch
+                ($setElementOrder). Also prevent duplicates for keys already defined above.
+            */ -}}
+            {{- $env := .Values.backend.env | default dict -}}
+            {{- $reserved := dict
+              "POSTGRES_HOST" true
+              "POSTGRES_PORT" true
+              "POSTGRES_DB" true
+              "POSTGRES_USER" true
+              "POSTGRES_PASSWORD" true
+              "PYTHON_AI_URL" true
+              "STORAGE_ENDPOINT" true
+              "STORAGE_ACCESS_KEY" true
+              "STORAGE_SECRET_KEY" true
+              "STORAGE_REGION" true
+              "STORAGE_BUCKET" true
+              "STORAGE_PUBLIC_BASE_URL" true
+              "JWT_SECRET" true
+              "TURN_SECRET" true
+              "OPENAI_API_KEY" true
+              "MAILGUN_API_KEY" true
+              "ONESIGNAL_REST_API_KEY" true
+              "BOOTSTRAP_ADMIN_PASSWORD" true
+            -}}
+            {{- range $k := sortAlpha (keys $env) }}
+            {{- if not (hasKey $reserved $k) }}
             - name: {{ $k }}
-              value: {{ $v | quote }}
+              value: {{ index $env $k | quote }}
+            {{- end }}
             {{- end }}
           readinessProbe:
             httpGet:

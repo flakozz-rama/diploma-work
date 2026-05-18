@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -74,6 +75,7 @@ public class AuthService {
         this.exposeResetToken = exposeResetToken;
     }
 
+    @Transactional
     public AuthResponse register(RegisterRequest req) {
         users.findByEmailIgnoreCase(req.email()).ifPresent(u -> {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already used");
@@ -115,6 +117,7 @@ public class AuthService {
         return issueTokens(u);
     }
 
+    @Transactional
     public AuthResponse loginWithGoogle(GoogleOAuthRequest req) {
         if (googleClientId == null || googleClientId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Google OAuth is not configured");
@@ -190,6 +193,7 @@ public class AuthService {
         return issueTokens(user);
     }
 
+    @Transactional
     public AuthResponse loginWithApple(AppleOAuthRequest req) {
         if (appleClientId == null || appleClientId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Apple OAuth is not configured");

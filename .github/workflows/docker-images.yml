@@ -48,3 +48,41 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:main
             ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
 
+  deploy:
+    name: Deploy to k3s (Helm)
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: DEPLOY_PATH,GHCR_TOKEN
+          script_stop: true
+          script: |
+            set -euo pipefail
+
+            export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
+            cd "${DEPLOY_PATH:-/opt/www/diploma-work}"
+            git fetch origin main
+            git reset --hard origin/main
+
+            kubectl get ns aigympro >/dev/null 2>&1 || kubectl create ns aigympro
+
+            kubectl -n aigympro create secret docker-registry ghcr-pull \
+              --docker-server=ghcr.io \
+              --docker-username="${{ github.repository_owner }}" \
+              --docker-password="${GHCR_TOKEN}" \
+              --dry-run=client -o yaml | kubectl apply -f -
+
+            helm upgrade --install aigympro k8s/helm/aigympro -n aigympro -f k8s/helm/values-prod.yaml \
+              --set "global.imagePullSecrets[0].name=ghcr-pull" \
+              --set "backend.image=ghcr.io/${{ github.repository_owner }}/aigympro-backend:${{ github.sha }}" \
+              --set "frontend.image=ghcr.io/${{ github.repository_owner }}/aigympro-frontend:${{ github.sha }}" \
+              --set "pythonAi.image=ghcr.io/${{ github.repository_owner }}/aigympro-python-ai:${{ github.sha }}"
+
+            kubectl -n aigympro rollout restart deploy/backend deploy/frontend deploy/python-ai || true

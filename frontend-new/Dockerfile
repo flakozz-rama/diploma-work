@@ -17,6 +17,10 @@ ENV NEXT_PUBLIC_AI_API_URL=$NEXT_PUBLIC_AI_API_URL
 ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
 
 RUN npm run build
+# `next export` should produce HTML routes, but some tooling/environments may leave
+# stray `*.txt` artifacts (e.g. `/login.txt`) that mobile browsers might open.
+# They are not part of the app and can confuse users, so remove them.
+RUN if [ -d out ]; then find out -maxdepth 1 -type f -name '*.txt' -delete; fi
 
 FROM node:20-alpine AS runner
 WORKDIR /app

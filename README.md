@@ -161,6 +161,25 @@ npm run dev
 # App will be available at http://localhost:3000
 ```
 
+## 🤖 CI/CD (Build → Deploy to k3s)
+
+This repo includes a GitHub Actions workflow that on every push to `main`:
+1) builds & pushes Docker images to GHCR with tag `${GITHUB_SHA}`
+2) SSHes into your k3s VM and runs `helm upgrade --install` with those image tags
+
+**Workflow:** `.github/workflows/docker-images.yml`
+
+**Required GitHub Secrets**
+- `DEPLOY_HOST` — public IP / hostname of the VM (e.g. `13.53.129.125`)
+- `DEPLOY_USER` — SSH user (e.g. `ec2-user`)
+- `DEPLOY_SSH_KEY` — private SSH key (PEM) for that user
+- `GHCR_TOKEN` — GitHub PAT with **read:packages** permission (used on the VM to pull private GHCR images)
+
+**VM prerequisites**
+- repo cloned on the VM (default path: `~/diploma-work`, override via `DEPLOY_PATH` env on the VM)
+- `kubectl` + `helm` installed
+- k3s kubeconfig at `/etc/rancher/k3s/k3s.yaml`
+
 ## 🔑 Key Features
 
 ### Frontend (Next.js 15)

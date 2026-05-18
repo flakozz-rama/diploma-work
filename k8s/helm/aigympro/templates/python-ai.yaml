@@ -41,9 +41,20 @@ spec:
               value: "8000"
             - name: BACKEND_URL
               value: "http://backend:8080"
-            {{- range $k, $v := .Values.pythonAi.env }}
+            {{- /*
+                Keep stable env ordering and avoid duplicates for keys defined above.
+            */ -}}
+            {{- $env := .Values.pythonAi.env | default dict -}}
+            {{- $reserved := dict
+              "HOST" true
+              "PORT" true
+              "BACKEND_URL" true
+            -}}
+            {{- range $k := sortAlpha (keys $env) }}
+            {{- if not (hasKey $reserved $k) }}
             - name: {{ $k }}
-              value: {{ $v | quote }}
+              value: {{ index $env $k | quote }}
+            {{- end }}
             {{- end }}
           readinessProbe:
             httpGet:
