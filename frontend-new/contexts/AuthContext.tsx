@@ -21,40 +21,40 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  // useEffect(() => {
-  //   // Initialize storage first to load tokens into cache
-  //   const initializeAuth = async () => {
-  //     try {
-  //       await storage.init();
-  //       console.log('Storage initialized');
+  useEffect(() => {
+    // Initialize storage first to load tokens into cache
+    const initializeAuth = async () => {
+      try {
+        await storage.init();
+        console.log('Storage initialized');
 
-  //       // Don't check auth on public pages
-  //       if (typeof window !== 'undefined') {
-  //         const publicPaths = ['/login', '/register', '/forgot-password', '/reset-password'];
-  //         const pathname = window.location.pathname;
+        // Don't check auth on public pages
+        if (typeof window !== 'undefined') {
+          const publicPaths = ['/login', '/register', '/forgot-password', '/reset-password'];
+          const pathname = window.location.pathname;
 
-  //         const isPublicPage = publicPaths.some(path =>
-  //           pathname.startsWith(path)
-  //         );
+          const isPublicPage = publicPaths.some(path =>
+            pathname.startsWith(path)
+          );
 
-  //         if (!isPublicPage) {
-  //           await checkAuth();
-  //         } else {
-  //           setLoading(false);
-  //         }
-  //       } else {
-  //         setLoading(false);
-  //       }
-  //     } catch (error) {
-  //       console.error('Auth init failed:', error);
-  //       setLoading(false);
-  //     }
-  //   };
+          if (!isPublicPage) {
+            await checkAuth();
+          } else {
+            setLoading(false);
+          }
+        } else {
+          setLoading(false);
+        }
+      } catch (error) {
+        console.error('Auth init failed:', error);
+        setLoading(false);
+      }
+    };
 
-  //   initializeAuth();
-  // }, []);
+    initializeAuth();
+  }, []);
 
   const checkAuth = async () => {
     try {

@@ -8,12 +8,14 @@ import { Header } from "@/components/Header";
 import { Sidebar } from "@/components/Sidebar";
 import { MobileNav } from "@/components/MobileNav";
 import { cn } from "@/lib/utils";
+import { usePathname } from "next/navigation";
 
 function DashboardContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isAuthenticated, loading } = useAuth();
   const { collapsed } = useSidebar();
   const [isMobile, setIsMobile] = useState(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     const checkMobile = () => {
@@ -26,11 +28,16 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
+
   useEffect(() => {
-    if (!loading && !isAuthenticated) {
-      router.push("/login");
+    if (
+      !loading &&
+      !isAuthenticated &&
+      pathname !== "/login"
+    ) {
+      router.replace("/login");
     }
-  }, [isAuthenticated, loading, router]);
+  }, [isAuthenticated, loading, pathname, router]);
 
   if (loading) {
     return (
@@ -44,7 +51,11 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   }
 
   if (!isAuthenticated) {
-    return null;
+    return (
+      <div className="flex h-screen items-center justify-center">
+        Redirecting...
+      </div>
+    );
   }
 
   return (
