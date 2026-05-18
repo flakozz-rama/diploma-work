@@ -41,6 +41,8 @@ spec:
               value: {{ printf "https://%s/ai" .Values.global.domain | quote }}
             - name: NEXT_PUBLIC_WS_URL
               value: {{ printf "wss://%s" .Values.global.domain | quote }}
+            - name: NEXT_PUBLIC_AI_WS_URL
+              value: {{ printf "wss://%s/ai" .Values.global.domain | quote }}
           readinessProbe:
             httpGet:
               path: /

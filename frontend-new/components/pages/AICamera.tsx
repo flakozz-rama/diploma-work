@@ -602,16 +602,51 @@ export function AICamera() {
 
   const startCamera = useCallback(async () => {
     try {
+      // Ensure any previous stream is released before requesting a new one
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+
       setVideoAspectRatio(cameraMode === "mobile" ? 9 / 16 : 4 / 3);
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const preferredConstraints: MediaStreamConstraints = {
         video: {
           width: { ideal: cameraMode === "mobile" ? 720 : 960 },
           height: { ideal: cameraMode === "mobile" ? 1280 : 720 },
           aspectRatio: { ideal: cameraMode === "mobile" ? 9 / 16 : 4 / 3 },
-          facingMode: "user",
+          facingMode: { ideal: "user" },
         },
         audio: false,
-      });
+      };
+
+      const fallbackConstraints: MediaStreamConstraints = {
+        video: {
+          facingMode: { ideal: "user" },
+        },
+        audio: false,
+      };
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(preferredConstraints);
+      } catch (err: any) {
+        const name = String(err?.name ?? "");
+        // On some devices/browsers (esp. iOS), tighter constraints can fail with
+        // NotReadableError / OverconstrainedError / generic DOMException.
+        if (
+          name === "OverconstrainedError" ||
+          name === "NotReadableError" ||
+          name === "NotFoundError" ||
+          name === "DOMException"
+        ) {
+          stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+        } else {
+          throw err;
+        }
+      }
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -621,7 +656,14 @@ export function AICamera() {
       }
     } catch (error) {
       console.error("Error accessing camera:", error);
-      toast.error("Failed to access camera. Please allow camera access.");
+      const name = String((error as any)?.name ?? "");
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        toast.error("Camera permission denied. Please allow camera access.");
+      } else if (name === "NotFoundError") {
+        toast.error("No camera device found.");
+      } else {
+        toast.error("Failed to access camera. Close other apps using the camera and retry.");
+      }
     }
   }, [cameraMode]);
 

@@ -1,8 +1,6 @@
 import axios from 'axios';
 import { getAiBaseUrl } from '../config';
 
-const AI_API_URL = getAiBaseUrl();
-
 export interface CreateSessionRequest {
   exercise_type: string;
   user_id?: string;
@@ -24,52 +22,62 @@ export interface ExerciseInfo {
   muscles_targeted: string[];
 }
 
-const aiClient = axios.create({
-  baseURL: AI_API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+let cachedBaseUrl: string | null = null;
+let cachedClient: ReturnType<typeof axios.create> | null = null;
+
+function getAiClient() {
+  const baseURL = getAiBaseUrl();
+  if (cachedClient && cachedBaseUrl === baseURL) return cachedClient;
+
+  cachedBaseUrl = baseURL;
+  cachedClient = axios.create({
+    baseURL,
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  return cachedClient;
+}
 
 export const aiServiceApi = {
   // Get list of available exercises
   async getExercises(): Promise<{ exercises: ExerciseInfo[] }> {
-    const { data } = await aiClient.get('/api/v1/exercises');
+    const { data } = await getAiClient().get('/api/v1/exercises');
     return data;
   },
 
   // Get info about specific exercise
   async getExerciseInfo(exerciseType: string): Promise<ExerciseInfo> {
-    const { data } = await aiClient.get(`/api/v1/exercises/${exerciseType}`);
+    const { data } = await getAiClient().get(`/api/v1/exercises/${exerciseType}`);
     return data;
   },
 
   // Create new analysis session
   async createSession(request: CreateSessionRequest): Promise<SessionInfo> {
-    const { data } = await aiClient.post('/api/v1/sessions', request);
+    const { data } = await getAiClient().post('/api/v1/sessions', request);
     return data;
   },
 
   // Get session info
   async getSession(sessionId: string): Promise<SessionInfo> {
-    const { data } = await aiClient.get(`/api/v1/sessions/${sessionId}`);
+    const { data } = await getAiClient().get(`/api/v1/sessions/${sessionId}`);
     return data;
   },
 
   // Get session summary
   async getSessionSummary(sessionId: string): Promise<any> {
-    const { data } = await aiClient.get(`/api/v1/sessions/${sessionId}/summary`);
+    const { data } = await getAiClient().get(`/api/v1/sessions/${sessionId}/summary`);
     return data;
   },
 
   // Delete session
   async deleteSession(sessionId: string): Promise<void> {
-    await aiClient.delete(`/api/v1/sessions/${sessionId}`);
+    await getAiClient().delete(`/api/v1/sessions/${sessionId}`);
   },
 
   // Health check
   async healthCheck(): Promise<any> {
-    const { data } = await aiClient.get('/health');
+    const { data } = await getAiClient().get('/health');
     return data;
   },
 };
