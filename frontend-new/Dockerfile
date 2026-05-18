@@ -36,4 +36,6 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
   CMD wget -qO- http://localhost:3000 >/dev/null || exit 1
 
-CMD ["serve", "-s", "out", "-l", "3000"]
+# IMPORTANT: do NOT use SPA mode (-s/--single) for Next.js static export.
+# It rewrites all routes to /index.html, breaking /login, /register, etc.
+CMD ["serve", "out", "-l", "3000"]
