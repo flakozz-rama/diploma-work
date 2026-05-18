@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
-import { Camera, Video, StopCircle, Activity, AlertCircle, Maximize, Minimize, ChevronRight, Check } from "lucide-react";
+import { Camera, StopCircle, Activity, AlertCircle, Maximize, Minimize, ChevronRight, Check, Volume2, VolumeX } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { aiServiceApi, workoutsApi, sessionsApi, exerciseAnalysesApi } from "@/lib/api";
 import { isMobileDevice } from "@/lib/utils/platform";
@@ -83,8 +83,7 @@ const EXERCISE_FRAMING = {
 
 const CALIBRATION_STABLE_FRAMES = 12;
 
-type CameraWorkflowState = "idle" | "preview" | "calibrating" | "ready" | "analyzing";
-type CameraMode = "desktop" | "mobile";
+type CameraWorkflowState = "idle" | "preview" | "calibrating" | "analyzing";
 type SessionPurpose = "none" | "calibration" | "analysis";
 type WorkoutFinishMode = "keep" | "cancel" | "complete";
 
@@ -125,13 +124,12 @@ export function AICamera() {
   const [qualityScore, setQualityScore] = useState<number>(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [bodyPositionFeedback, setBodyPositionFeedback] = useState<string>("");
-  const [targetFPS, setTargetFPS] = useState<number>(30); // 15, 30, 45, 60
+  // Capture is gated by WS round-trips (pendingFrameRef), so a higher target helps reduce perceived latency.
+  const targetFPS = 60;
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoAspectRatio, setVideoAspectRatio] = useState(4 / 3);
   const [workflowState, setWorkflowState] = useState<CameraWorkflowState>("idle");
-  const [cameraMode, setCameraMode] = useState<CameraMode>(() =>
-    isMobileDevice() ? "mobile" : "desktop"
-  );
+  // Camera layout is auto-detected from video metadata; no manual mode.
   const [calibrationPassed, setCalibrationPassed] = useState(false);
   const [calibrationStableFrames, setCalibrationStableFrames] = useState(0);
   const [currentFacing, setCurrentFacing] = useState<string>("unknown");
@@ -141,6 +139,9 @@ export function AICamera() {
   const [exerciseRecommendations, setExerciseRecommendations] = useState<Record<string, ExerciseRecommendationResponse>>({});
   const [useAiTarget, setUseAiTarget] = useState(true);
   const [aiTargetReps, setAiTargetReps] = useState<number | null>(null);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const lastSpokenRef = useRef<string>("");
+  const lastSpokenAtRef = useRef<number>(0);
 
   // Workout Session Mode
   const [workoutSession, setWorkoutSession] = useState<SessionResponse | null>(null);
@@ -152,6 +153,8 @@ export function AICamera() {
     EXERCISE_FRAMING[selectedExercise as keyof typeof EXERCISE_FRAMING] ?? EXERCISE_FRAMING.squat;
   const isCalibrating = workflowState === "calibrating";
   const isAnalyzing = workflowState === "analyzing";
+  const autoCalibrationRequestedRef = useRef(false);
+  const autoStartedAnalysisRef = useRef(false);
 
   const parseRepMultiplierFromAdjustments = (adjustments: any[]): number | null => {
     for (const adj of adjustments) {
@@ -183,6 +186,13 @@ export function AICamera() {
       },
       onDisconnect: () => {
         connectionActiveRef.current = false;
+        // Clear stale overlay skeleton so the camera preview doesn't look "red" after disconnect.
+        if (overlayCanvasRef.current) {
+          const ctx = overlayCanvasRef.current.getContext("2d");
+          if (ctx) {
+            ctx.clearRect(0, 0, overlayCanvasRef.current.width, overlayCanvasRef.current.height);
+          }
+        }
         if (!suppressDisconnectToastRef.current && sessionPurposeRef.current === "analysis") {
           toast.info("Disconnected from AI service");
         }
@@ -256,10 +266,7 @@ export function AICamera() {
     setFacingFeedback("");
     setBodyPositionFeedback("");
 
-    if (workflowState === "ready") {
-      setWorkflowState("preview");
-    }
-  }, [selectedExercise, cameraMode, workflowState, isConnected]);
+  }, [selectedExercise, workflowState, isConnected]);
 
   const isFacingValid = useCallback((facing: string) => {
     if (framingProfile.requiredFacing === "side") {
@@ -304,7 +311,7 @@ export function AICamera() {
         category: "camera",
         title: "Adjust the camera setup first",
         description: "The exercise should not progress while the body is partly outside the frame.",
-        action: cameraMode === "mobile"
+        action: isMobileDevice()
           ? framingProfile.mobileSetup
           : "Move back until your full body stays inside the cyan guide frame.",
       });
@@ -357,7 +364,7 @@ export function AICamera() {
     }
 
     return suggestions.slice(0, 4);
-  }, [cameraMode, framingProfile.mobileSetup, currentExerciseIndex, selectedExercise, workoutPlan]);
+  }, [framingProfile.mobileSetup, currentExerciseIndex, selectedExercise, workoutPlan]);
 
   // Analyze body position and give feedback
   const analyzeBodyPosition = useCallback((landmarks: any[]) => {
@@ -611,12 +618,10 @@ export function AICamera() {
         videoRef.current.srcObject = null;
       }
 
-      setVideoAspectRatio(cameraMode === "mobile" ? 9 / 16 : 4 / 3);
       const preferredConstraints: MediaStreamConstraints = {
         video: {
-          width: { ideal: cameraMode === "mobile" ? 720 : 960 },
-          height: { ideal: cameraMode === "mobile" ? 1280 : 720 },
-          aspectRatio: { ideal: cameraMode === "mobile" ? 9 / 16 : 4 / 3 },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
           facingMode: { ideal: "user" },
         },
         audio: false,
@@ -665,7 +670,7 @@ export function AICamera() {
         toast.error("Failed to access camera. Close other apps using the camera and retry.");
       }
     }
-  }, [cameraMode]);
+  }, []);
 
   const stopFrameCapture = useCallback(() => {
     if (animationFrameRef.current) {
@@ -774,6 +779,13 @@ export function AICamera() {
     } = options ?? {};
 
     try {
+      // Stop any ongoing speech
+      try {
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {}
+
       if (workoutSession && workoutFinishMode !== "keep" && workoutSession.status === "in_progress") {
         if (workoutFinishMode === "complete") {
           await sessionsApi.completeSession(workoutSession.id);
@@ -793,6 +805,10 @@ export function AICamera() {
       disconnect();
       setSessionId(null);
       sessionPurposeRef.current = "none";
+      autoCalibrationRequestedRef.current = false;
+      autoStartedAnalysisRef.current = false;
+      lastSpokenRef.current = "";
+      lastSpokenAtRef.current = 0;
       resetAnalysisMetrics();
 
       if (!keepCalibration) {
@@ -821,6 +837,32 @@ export function AICamera() {
     }
   }, [disconnect, endSession, isConnected, resetAnalysisMetrics, stopCamera, stopFrameCapture, workoutSession]);
 
+  const speak = useCallback((text: string) => {
+    if (!voiceEnabled) return;
+    if (typeof window === "undefined") return;
+    if (!("speechSynthesis" in window)) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+
+    const now = Date.now();
+    // Anti-spam: don't repeat the same phrase, and don't speak too frequently.
+    if (trimmed === lastSpokenRef.current && now - lastSpokenAtRef.current < 6000) return;
+    if (now - lastSpokenAtRef.current < 2500) return;
+
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(trimmed);
+      u.rate = 1.05;
+      u.pitch = 1.0;
+      u.lang = "en-US";
+      window.speechSynthesis.speak(u);
+      lastSpokenRef.current = trimmed;
+      lastSpokenAtRef.current = now;
+    } catch (e) {
+      console.error("TTS speak failed:", e);
+    }
+  }, [voiceEnabled]);
+
   const createAiSession = useCallback(async (purpose: SessionPurpose) => {
     sessionPurposeRef.current = purpose;
     const sessionInfo = await aiServiceApi.createSession({
@@ -840,49 +882,21 @@ export function AICamera() {
     setBodyPositionFeedback("");
     setAdaptiveAdjustments([]);
     setSessionRecommendations([]);
-  };
 
-  const handleStartCalibration = async () => {
-    try {
-      if (!isStreaming) {
-        await handleOpenCamera();
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-
+    // Auto-calibration: start an AI session immediately after the camera opens.
+    if (!autoCalibrationRequestedRef.current) {
+      autoCalibrationRequestedRef.current = true;
+      autoStartedAnalysisRef.current = false;
       resetAnalysisMetrics();
-      setCalibrationPassed(false);
-      setCalibrationStableFrames(0);
       setWorkflowState("calibrating");
-      toast.info("Starting calibration...");
-      await createAiSession("calibration");
-    } catch (error) {
-      console.error("Failed to start calibration:", error);
-      toast.error("Failed to start calibration");
-      await teardownSession({ keepCamera: false });
-    }
-  };
-
-  const handleStartAnalysis = async () => {
-    try {
-      if (!isStreaming) {
-        await handleOpenCamera();
-        await new Promise((resolve) => setTimeout(resolve, 500));
+      try {
+        await createAiSession("calibration");
+      } catch (error) {
+        autoCalibrationRequestedRef.current = false;
+        console.error("Failed to start auto calibration:", error);
+        toast.error("Failed to start calibration");
+        await teardownSession({ keepCamera: false });
       }
-
-      if (!calibrationPassed) {
-        toast.error("Complete calibration before starting analysis");
-        return;
-      }
-
-      resetAnalysisMetrics();
-      setWorkflowState("analyzing");
-      toast.info("Creating AI session...");
-      await createAiSession("analysis");
-      toast.success(`Started ${selectedExercise} analysis`);
-    } catch (error) {
-      console.error("Failed to start session:", error);
-      toast.error("Failed to start workout session");
-      await teardownSession({ keepCamera: false });
     }
   };
 
@@ -941,13 +955,11 @@ export function AICamera() {
 
             if (next >= CALIBRATION_STABLE_FRAMES) {
               setCalibrationPassed(true);
-              setWorkflowState("ready");
-              toast.success("Calibration complete. You can start the exercise.");
-              void teardownSession({
-                keepCamera: true,
-                keepCalibration: true,
-                keepWorkflow: true,
-              });
+              setWorkflowState("analyzing");
+              sessionPurposeRef.current = "analysis";
+              autoStartedAnalysisRef.current = true;
+              resetAnalysisMetrics();
+              toast.success("Calibration complete. Start moving to begin reps.");
             }
 
             return next;
@@ -977,6 +989,11 @@ export function AICamera() {
           if (!completedSets.has(setKey)) {
             completeCurrentSet();
           }
+        }
+
+        // Voice hint: speak the first feedback message when available.
+        if (resolvedFeedback.length > 0) {
+          speak(String(resolvedFeedback[0]));
         }
       }
     } else if (lastMessage.type === "session_end") {
@@ -1083,7 +1100,7 @@ export function AICamera() {
             <div
               ref={videoContainerRef}
               className="relative w-full bg-black rounded-lg overflow-hidden"
-              style={{ aspectRatio: isStreaming ? videoAspectRatio : cameraMode === "mobile" ? 9 / 16 : 4 / 3 }}
+              style={{ aspectRatio: isStreaming ? videoAspectRatio : 4 / 3 }}
             >
               <video
                 ref={videoRef}
@@ -1132,6 +1149,19 @@ export function AICamera() {
                 )}
               </button>
 
+              {/* Voice toggle */}
+              <button
+                onClick={() => setVoiceEnabled((v) => !v)}
+                className="absolute top-4 left-16 bg-black/50 hover:bg-black/70 text-white p-2 rounded-lg transition-colors"
+                title={voiceEnabled ? "Mute voice hints" : "Enable voice hints"}
+              >
+                {voiceEnabled ? (
+                  <Volume2 className="h-5 w-5" />
+                ) : (
+                  <VolumeX className="h-5 w-5" />
+                )}
+              </button>
+
               {/* Body Position Feedback Overlay */}
               {isStreaming && bodyPositionFeedback && (
                 <div className={`absolute top-4 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg font-semibold ${
@@ -1154,8 +1184,26 @@ export function AICamera() {
                 </div>
               )}
 
+              {/* Live feedback overlay (during exercise) */}
+              {isConnected && workflowState === "analyzing" && (currentPhase || formFeedback.length > 0) && (
+                <div className="absolute bottom-4 left-4 right-4 bg-black/70 px-4 py-3 rounded-lg">
+                  <div className="text-white text-sm space-y-1">
+                    {currentPhase && (
+                      <div className="font-semibold">
+                        Phase: <span className="font-bold">{currentPhase}</span>
+                      </div>
+                    )}
+                    {formFeedback.length > 0 && (
+                      <div>
+                        {formFeedback[0]}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Position Guide Instruction */}
-              {isStreaming && !isConnected && (
+              {isStreaming && workflowState === "calibrating" && (
                 <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-blue-500/90 px-6 py-3 rounded-lg">
                   <p className="text-white text-sm font-medium text-center">
                     📏 {framingProfile.label}
@@ -1164,75 +1212,14 @@ export function AICamera() {
               )}
             </div>
 
-            {/* Camera Mode */}
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium text-[#1E293B]">
-                  Camera Layout
-                </label>
-                <Badge variant="outline">
-                  {cameraMode === "mobile" ? "9:16 portrait" : "4:3 desktop"}
-                </Badge>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  type="button"
-                  variant={cameraMode === "desktop" ? "default" : "outline"}
-                  disabled={isStreaming}
-                  onClick={() => setCameraMode("desktop")}
-                  className="w-full"
-                >
-                  Desktop
-                </Button>
-                <Button
-                  type="button"
-                  variant={cameraMode === "mobile" ? "default" : "outline"}
-                  disabled={isStreaming}
-                  onClick={() => setCameraMode("mobile")}
-                  className="w-full"
-                >
-                  Mobile
-                </Button>
-              </div>
-              {cameraMode === "mobile" && (
-                <p className="text-xs text-[#64748B]">
+            {/* Camera setup hint (mobile) */}
+            {isMobileDevice() && (
+              <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs text-slate-600">
                   {framingProfile.mobileSetup}
                 </p>
-              )}
-            </div>
-
-            {/* FPS Control */}
-            <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium text-[#1E293B]">
-                  Frame Rate: {targetFPS} FPS
-                </label>
-                <span className="text-xs text-[#64748B]">
-                  {targetFPS >= 45 ? "High load" : targetFPS >= 30 ? "Balanced" : "Low load"}
-                </span>
               </div>
-              <input
-                type="range"
-                min="15"
-                max="60"
-                step="15"
-                value={targetFPS}
-                onChange={(e) => setTargetFPS(parseInt(e.target.value))}
-                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-green-500"
-                disabled={isConnected || isStreaming}
-              />
-              <div className="flex justify-between text-xs text-[#64748B]">
-                <span>15 FPS</span>
-                <span>30 FPS</span>
-                <span>45 FPS</span>
-                <span>60 FPS</span>
-              </div>
-              {(isConnected || isStreaming) && (
-                <p className="text-xs text-amber-600">
-                  FPS is locked after the camera starts so the frame pipeline stays stable.
-                </p>
-              )}
-            </div>
+            )}
 
             {/* Calibration Status */}
             {isStreaming && (
@@ -1307,35 +1294,14 @@ export function AICamera() {
                   </Button>
                 )}
 
-                {isStreaming && !isConnected && !calibrationPassed && (
-                  <Button
-                    onClick={handleStartCalibration}
-                    className="gradient-primary text-white w-full"
-                    disabled={isCalibrating}
-                  >
-                    <Video className="h-4 w-4 mr-2" />
-                    Start Calibration
-                  </Button>
-                )}
-
-                {isStreaming && !isConnected && calibrationPassed && (
-                  <Button
-                    onClick={handleStartAnalysis}
-                    className="gradient-primary text-white w-full"
-                  >
-                    <Video className="h-4 w-4 mr-2" />
-                    {workoutSession ? 'Start Guided Workout' : 'Start Analysis'}
-                  </Button>
-                )}
-
-                {isStreaming && !isConnected && calibrationPassed && (
-                  <Button
-                    onClick={handleStartCalibration}
-                    variant="outline"
-                    className="w-full"
-                  >
-                    Recalibrate
-                  </Button>
+                {isStreaming && !isConnected && (
+                  <div className="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+                    {isCalibrating
+                      ? "Calibrating… Hold the camera steady and keep your full body inside the frame."
+                      : calibrationPassed
+                      ? "Ready. Start moving to begin the exercise."
+                      : "Preparing calibration…"}
+                  </div>
                 )}
 
                 {isStreaming && (
