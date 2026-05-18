@@ -84,6 +84,9 @@ public class SecurityConfig {
                         "/auth/reset-password"
                 ).permitAll()
 
+                // healthcheck (for k8s / load balancers)
+                .requestMatchers("GET", "/health").permitAll()
+
                 // websocket endpoints (auth is handled by handshake interceptor)
                 .requestMatchers("/ws/**").permitAll()
 
