@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { getAiBaseUrl } from '@/lib/config';
 
 interface UseWebSocketOptions {
   sessionId?: string;
@@ -76,6 +77,26 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   const manualCloseRef = useRef(false);
   const maxReconnectAttempts = 5;
 
+  const buildWsUrl = useCallback((sid: string) => {
+    const override = process.env.NEXT_PUBLIC_AI_WS_URL;
+    const base = (override && override.trim().length > 0) ? override.trim() : getAiBaseUrl();
+
+    // Convert http(s) -> ws(s) and preserve any base path (e.g. "/ai" behind ingress).
+    try {
+      const u = new URL(base);
+      u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+      const basePath = u.pathname.replace(/\/+$/, "");
+      u.pathname = `${basePath}/ws/session/${sid}`;
+      u.search = "";
+      u.hash = "";
+      return u.toString();
+    } catch {
+      // Fallback: assume it's already a WS base like "wss://host/ai" or "ws://localhost:8000"
+      const trimmed = base.replace(/\/+$/, "");
+      return `${trimmed}/ws/session/${sid}`;
+    }
+  }, []);
+
   const connect = useCallback(() => {
     if (!sessionId) {
       console.error('No session ID provided');
@@ -88,8 +109,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     }
 
     try {
-      const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8000';
-      const url = `${wsUrl}/ws/session/${sessionId}`;
+      const url = buildWsUrl(sessionId);
 
       console.log('Connecting to WebSocket:', url);
       const ws = new WebSocket(url);
@@ -138,7 +158,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     } catch (error) {
       console.error('Error creating WebSocket:', error);
     }
-  }, [sessionId, onConnect, onDisconnect, onError, onMessage]);
+  }, [sessionId, onConnect, onDisconnect, onError, onMessage, buildWsUrl]);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {

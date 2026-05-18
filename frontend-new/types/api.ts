@@ -119,7 +119,7 @@ export interface CompletedSetDto {
   exerciseType: string;
   setNumber: number;
   repsCompleted: number;
-  qualityScore: number;
+  qualityScore: number | null;
   completedAt: string;
 }
 
@@ -152,7 +152,7 @@ export interface CompleteSetRequest {
   exerciseId: string;
   setNumber: number;
   reps: number;
-  quality: number;
+  quality?: number | null;
 }
 
 // Progress Types

@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { getAiBaseUrl } from '../config';
 
-const AI_API_URL = process.env.NEXT_PUBLIC_AI_API_URL || 'http://localhost:8000';
+const AI_API_URL = getAiBaseUrl();
 
 export interface CreateSessionRequest {
   exercise_type: string;

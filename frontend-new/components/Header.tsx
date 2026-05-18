@@ -14,20 +14,62 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { profileApi } from "@/lib/api";
+import { getApiBaseUrl } from "@/lib/config";
 
 export function Header() {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
 
   const handleLogout = async () => {
     await logout();
     router.push("/login");
   };
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadProfile = async () => {
+      if (!user) {
+        setAvatarUrl(null);
+        return;
+      }
+
+      try {
+        const profile = await profileApi.getMyProfile();
+        if (!cancelled) setAvatarUrl(profile.avatarUrl ?? null);
+      } catch {
+        // If profile fetch fails, just fall back to generated avatar.
+        if (!cancelled) setAvatarUrl(null);
+      }
+    };
+
+    loadProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   const getInitials = () => {
     if (!user?.email) return 'U';
     return user.email.substring(0, 2).toUpperCase();
   };
+
+  const resolvedAvatarSrc = useMemo(() => {
+    if (avatarUrl && avatarUrl.trim().length > 0) {
+      const v = avatarUrl.trim();
+      if (v.startsWith("http://") || v.startsWith("https://")) return v;
+      if (v.startsWith("/")) return `${apiBaseUrl}${v}`;
+      return `${apiBaseUrl}/${v}`;
+    }
+    if (user?.email) {
+      return `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.email}`;
+    }
+    return undefined;
+  }, [apiBaseUrl, avatarUrl, user?.email]);
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
@@ -37,7 +79,7 @@ export function Header() {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="relative h-10 w-10 rounded-full hover:ring-2 hover:ring-[#3B82F6]/20 transition-all">
                 <Avatar>
-                  <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.email}`} />
+                  <AvatarImage src={resolvedAvatarSrc} />
                   <AvatarFallback className="bg-gradient-to-br from-[#3B82F6] to-[#22D3EE] text-white font-medium">
                     {getInitials()}
                   </AvatarFallback>
