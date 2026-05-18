@@ -1,8 +1,12 @@
 global:
-  domain: app.example.com
+  # Main HTTPS domain for the web client (Ingress host)
+  domain: app.aigym.pro
+  # If GHCR packages are private, create a docker-registry secret and reference it here.
+  # Example: [{ name: ghcr-pull }]
+  imagePullSecrets: []
 
 secrets:
-  jwtSecret: "REPLACE_WITH_BASE64"
+  jwtSecret: "REPLACE_WITH_BASE64_JWT_SECRET"
   postgresPassword: "REPLACE_WITH_POSTGRES_PASSWORD"
   minioRootPassword: "REPLACE_WITH_MINIO_PASSWORD"
   turnSecret: "REPLACE_WITH_TURN_SECRET"
@@ -11,21 +15,27 @@ secrets:
   onesignalRestApiKey: ""
 
 frontend:
-  image: ghcr.io/owner/aigympro-frontend:main
+  image: ghcr.io/flakozz-rama/aigympro-frontend:main
 
 backend:
-  image: ghcr.io/owner/aigympro-backend:main
+  image: ghcr.io/flakozz-rama/aigympro-backend:main
   env:
     SPRING_PROFILES_ACTIVE: prod
-    CORS_ALLOWED_ORIGIN_PATTERNS: https://app.example.com
-    TURN_HOST: "turn.app.example.com"
+    CORS_ALLOWED_ORIGIN_PATTERNS: https://app.aigym.pro
+    TURN_HOST: "turn.aigym.pro"
     APP_NAME: AI Gym Pro
-    APP_PUBLIC_BASE_URL: https://app.example.com
+    APP_PUBLIC_BASE_URL: https://app.aigym.pro
+    # Optional notifications (configure when ready)
+    MAILGUN_ENABLED: "false"
+    MAILGUN_DOMAIN: ""
+    MAILGUN_FROM: "AI Gym Pro <no-reply@aigym.pro>"
+    ONESIGNAL_ENABLED: "false"
+    ONESIGNAL_APP_ID: ""
 
 pythonAi:
-  image: ghcr.io/owner/aigympro-python-ai:main
+  image: ghcr.io/flakozz-rama/aigympro-python-ai:main
   env:
-    CORS_ORIGINS: https://app.example.com
+    CORS_ORIGINS: https://app.aigym.pro
 
 turn:
   enabled: true

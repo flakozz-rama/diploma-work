@@ -25,6 +25,7 @@ python-ai/.env.*
 node_modules/
 frontend-new/node_modules/
 frontend-new/.next/
+frontend-new/.turbo/
 frontend-new/out/
 frontend-new/build/
 frontend-new/coverage/
@@ -65,3 +66,10 @@ reports/
 # Generated PWA / caches
 frontend-new/public/sw.js
 frontend-new/public/workbox-*.js
+
+# Mobile (Capacitor / native builds)
+frontend-new/android/.gradle/
+frontend-new/android/app/build/
+frontend-new/android/build/
+frontend-new/ios/App/Pods/
+frontend-new/ios/App/build/

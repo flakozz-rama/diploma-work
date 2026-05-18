@@ -4,7 +4,8 @@ metadata:
   name: letsencrypt
 spec:
   acme:
-    email: you@example.com
+    # IMPORTANT: replace with your real email for Let's Encrypt expiry notices.
+    email: REPLACE_WITH_YOUR_EMAIL
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretRef:
       name: letsencrypt-account-key
@@ -12,4 +13,3 @@ spec:
       - http01:
           ingress:
             class: nginx
-
