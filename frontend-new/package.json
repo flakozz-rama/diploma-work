@@ -5,6 +5,7 @@
       "scripts": {
             "dev": "next dev",
             "build": "next build",
+            "postbuild": "node ./scripts/remove-export-txt.mjs",
             "start": "next start",
             "lint": "eslint .",
             "cap:sync": "cap sync",

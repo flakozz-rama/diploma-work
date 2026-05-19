@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { storage } from "@/lib/storage";
 import { rtcApi } from "@/lib/api";
-import { getApiBaseUrl } from "@/lib/config";
+import { getWsBaseUrl } from "@/lib/config";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAccessToken } from "@/lib/auth-tokens";
 
 type SignalMessage =
   | { type: "joined"; consultationId: string; userId: string; peers: string[] }
@@ -16,8 +16,7 @@ type SignalMessage =
   | { type: "error"; code?: string; message?: string };
 
 function buildWsUrl(consultationId: string, token: string | null) {
-  const apiUrl = getApiBaseUrl();
-  const wsBase = apiUrl.replace(/^http/i, "ws");
+  const wsBase = getWsBaseUrl();
   const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
   return `${wsBase}/ws/video/${consultationId}${tokenParam}`;
 }
@@ -42,19 +41,28 @@ export function VideoRoom() {
   const [peerPresent, setPeerPresent] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const selfUserIdRef = useRef<string | null>(null);
+  const peerUserIdRef = useRef<string | null>(null);
 
-  const token = useMemo(() => {
-    try {
-      const stored = storage.getItemSync("auth_tokens");
-      if (!stored) return null;
-      const parsed = JSON.parse(stored);
-      return parsed?.accessToken || null;
-    } catch {
-      return null;
-    }
+  useEffect(() => {
+    const loadToken = async () => {
+      const access = await getAccessToken();
+      setToken(access);
+    };
+    void loadToken();
   }, []);
 
-  const cleanup = useCallback(async () => {
+  const cleanup = useCallback(async (resetRetry: boolean = true) => {
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (resetRetry) {
+      reconnectAttemptRef.current = 0;
+    }
     try {
       wsRef.current?.close(1000, "cleanup");
     } catch {
@@ -148,12 +156,16 @@ export function VideoRoom() {
     async (msg: SignalMessage) => {
       if (msg.type === "peer_joined") {
         setPeerPresent(true);
+        peerUserIdRef.current = msg.userId;
         setStatus((current) => (current === "ready" ? "connecting" : current));
-        // Simple 1:1 rule: when we notice the peer, try to offer (safe even if both do; remote will just answer).
-        try {
-          await makeOffer();
-        } catch {
-          // ignore
+        // Deterministic 1:1 initiator to avoid offer glare.
+        const self = selfUserIdRef.current;
+        if (self && msg.userId && self.localeCompare(msg.userId) < 0) {
+          try {
+            await makeOffer();
+          } catch {
+            // ignore
+          }
         }
         return;
       }
@@ -166,14 +178,19 @@ export function VideoRoom() {
       }
 
       if (msg.type === "joined") {
+        selfUserIdRef.current = msg.userId;
         setPeerPresent(Array.isArray(msg.peers) && msg.peers.length > 0);
         setStatus("ready");
         if (Array.isArray(msg.peers) && msg.peers.length > 0) {
-          // If peer is already present, start offer.
-          try {
-            await makeOffer();
-          } catch {
-            // ignore
+          const firstPeer = msg.peers[0];
+          peerUserIdRef.current = firstPeer || null;
+          // If peer is already present, start offer only when we're the initiator.
+          if (msg.userId && firstPeer && msg.userId.localeCompare(firstPeer) < 0) {
+            try {
+              await makeOffer();
+            } catch {
+              // ignore
+            }
           }
         }
         return;
@@ -217,7 +234,13 @@ export function VideoRoom() {
     setErrorText(null);
     setStatus("connecting");
 
-    await cleanup();
+    await cleanup(false);
+
+    if (!token) {
+      setStatus("error");
+      setErrorText("Not authenticated. Please re-login and try again.");
+      return;
+    }
 
     try {
       let iceServers: RTCIceServer[] | undefined;
@@ -228,12 +251,12 @@ export function VideoRoom() {
           username: s.username,
           credential: s.credential,
         }));
-      } catch (error) {
+      } catch (_error) {
         // TURN is optional in dev; fall back to public STUN.
       }
 
       await startLocalMedia(iceServers);
-    } catch (error) {
+    } catch (_error) {
       setStatus("error");
       setErrorText("Camera/microphone permission denied");
       return;
@@ -244,8 +267,21 @@ export function VideoRoom() {
     wsRef.current = ws;
 
     ws.onopen = () => setStatus("connecting");
-    ws.onclose = () => {
-      setStatus((current) => (current === "in_call" ? "ended" : current));
+    ws.onclose = (event) => {
+      const code = event.code;
+      const wasIntentional = code === 1000 && event.reason === "cleanup";
+      if (wasIntentional) return;
+
+      // If we haven't connected yet, treat as an error and retry a few times.
+      setStatus((current) => (current === "in_call" ? "ended" : "error"));
+      setErrorText("Video signaling disconnected. Retrying...");
+
+      const attempt = Math.min(reconnectAttemptRef.current + 1, 5);
+      reconnectAttemptRef.current = attempt;
+      const delay = Math.min(8000, 500 * Math.pow(2, attempt - 1));
+      reconnectTimerRef.current = window.setTimeout(() => {
+        void connect();
+      }, delay);
     };
     ws.onerror = () => {
       setStatus("error");
@@ -284,12 +320,14 @@ export function VideoRoom() {
   }, [cameraOff]);
 
   useEffect(() => {
+    if (!consultationId) return;
+    if (!token) return;
     void connect();
     return () => {
       void cleanup();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [consultationId]);
+  }, [consultationId, token]);
 
   if (!consultationId) {
     return null;

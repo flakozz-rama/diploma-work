@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
-import { Camera, StopCircle, Activity, AlertCircle, Maximize, Minimize, ChevronRight, Check, Volume2, VolumeX } from "lucide-react";
+import { Camera, StopCircle, Activity, AlertCircle, Maximize, Minimize, ChevronRight, Check } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { aiServiceApi, workoutsApi, sessionsApi, exerciseAnalysesApi } from "@/lib/api";
 import { isMobileDevice } from "@/lib/utils/platform";
@@ -30,58 +30,69 @@ const EXERCISE_TYPES = [
 
 const EXERCISE_FRAMING = {
   squat: {
-    label: "Stand sideways. Keep your full body visible from head to feet.",
+    label: "Side view. Keep shoulders, hips, and knees visible in the frame.",
     requiredFacing: "side",
-    minHeight: 0.45,
-    maxHeight: 0.82,
-    minWidth: 0.18,
-    maxWidth: 0.55,
-    guide: { x: 0.18, y: 0.08, width: 0.64, height: 0.84 },
+    requiredLandmarks: [11, 12, 23, 24, 25, 26],
+    minHeight: 0.28,
+    maxHeight: 0.86,
+    minWidth: 0.16,
+    maxWidth: 0.75,
+    // Focus guide on the working area (torso + legs), not head/feet
+    guide: { x: 0.2, y: 0.16, width: 0.6, height: 0.74 },
     mobileSetup: "Put the phone about 2 meters away, around hip height, from your side.",
   },
   lunge: {
-    label: "Stand sideways with extra space in front and behind your legs.",
+    label: "Side view. Keep shoulders, hips, and knees visible, with space for the step.",
     requiredFacing: "side",
-    minHeight: 0.45,
-    maxHeight: 0.8,
-    minWidth: 0.24,
-    maxWidth: 0.72,
-    guide: { x: 0.14, y: 0.08, width: 0.72, height: 0.84 },
+    requiredLandmarks: [11, 12, 23, 24, 25, 26],
+    minHeight: 0.26,
+    maxHeight: 0.86,
+    minWidth: 0.2,
+    maxWidth: 0.85,
+    // Wider guide to accommodate forward/back step
+    guide: { x: 0.12, y: 0.16, width: 0.76, height: 0.74 },
     mobileSetup: "Put the phone to your side and leave extra room for the step forward and back.",
   },
   deadlift: {
-    label: "Stand sideways. Leave room above your head and below your feet.",
+    label: "Side view. Keep shoulders, hips, and knees visible, plus the bar path area.",
     requiredFacing: "side",
-    minHeight: 0.48,
-    maxHeight: 0.82,
-    minWidth: 0.2,
-    maxWidth: 0.58,
-    guide: { x: 0.18, y: 0.08, width: 0.64, height: 0.84 },
+    requiredLandmarks: [11, 12, 23, 24, 25, 26],
+    minHeight: 0.28,
+    maxHeight: 0.88,
+    minWidth: 0.16,
+    maxWidth: 0.78,
+    // Slightly lower guide (hinge happens lower)
+    guide: { x: 0.2, y: 0.18, width: 0.6, height: 0.72 },
     mobileSetup: "Place the phone to your side at hip level so the whole lift path stays visible.",
   },
   pushup: {
-    label: "Place the camera to the side. Your whole body should fit horizontally.",
+    label: "Side view. Keep shoulders and hips visible; try to fit most of your body horizontally.",
     requiredFacing: "side",
+    requiredLandmarks: [11, 12, 23, 24, 25, 26],
     minHeight: 0.18,
     maxHeight: 0.45,
     minWidth: 0.55,
     maxWidth: 0.92,
-    guide: { x: 0.05, y: 0.28, width: 0.9, height: 0.34 },
+    // Low wide guide along the floor plane
+    guide: { x: 0.03, y: 0.36, width: 0.94, height: 0.38 },
     mobileSetup: "Put the phone low to the floor from your side so your full body fits left to right.",
   },
   plank: {
-    label: "Place the camera to the side. Keep your body centered in a low wide frame.",
+    label: "Side view. Keep shoulders and hips visible in a low wide frame.",
     requiredFacing: "side",
+    requiredLandmarks: [11, 12, 23, 24],
     minHeight: 0.16,
     maxHeight: 0.4,
     minWidth: 0.58,
     maxWidth: 0.94,
-    guide: { x: 0.04, y: 0.3, width: 0.92, height: 0.3 },
+    guide: { x: 0.03, y: 0.4, width: 0.94, height: 0.26 },
     mobileSetup: "Put the phone low to the floor from your side and keep your body in one straight line.",
   },
 } as const;
 
-const CALIBRATION_STABLE_FRAMES = 12;
+// Calibration should be achievable quickly; keep it forgiving.
+const CALIBRATION_STABLE_FRAMES = 8;
+const CALIBRATION_WINDOW_FRAMES = 14;
 
 type CameraWorkflowState = "idle" | "preview" | "calibrating" | "analyzing";
 type SessionPurpose = "none" | "calibration" | "analysis";
@@ -112,6 +123,7 @@ export function AICamera() {
   const animationFrameRef = useRef<number | null>(null);
   const pendingFrameRef = useRef(false);
   const frameSentAtRef = useRef(0);
+  const avgRoundTripMsRef = useRef<number>(250);
   const sessionPurposeRef = useRef<SessionPurpose>("none");
   const suppressDisconnectToastRef = useRef(false);
   const connectionActiveRef = useRef(false);
@@ -131,7 +143,7 @@ export function AICamera() {
   const [workflowState, setWorkflowState] = useState<CameraWorkflowState>("idle");
   // Camera layout is auto-detected from video metadata; no manual mode.
   const [calibrationPassed, setCalibrationPassed] = useState(false);
-  const [calibrationStableFrames, setCalibrationStableFrames] = useState(0);
+  const [calibrationWindowScore, setCalibrationWindowScore] = useState(0);
   const [currentFacing, setCurrentFacing] = useState<string>("unknown");
   const [facingFeedback, setFacingFeedback] = useState<string>("");
   const [adaptiveAdjustments, setAdaptiveAdjustments] = useState<AdaptiveAdjustment[]>([]);
@@ -139,9 +151,6 @@ export function AICamera() {
   const [exerciseRecommendations, setExerciseRecommendations] = useState<Record<string, ExerciseRecommendationResponse>>({});
   const [useAiTarget, setUseAiTarget] = useState(true);
   const [aiTargetReps, setAiTargetReps] = useState<number | null>(null);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const lastSpokenRef = useRef<string>("");
-  const lastSpokenAtRef = useRef<number>(0);
 
   // Workout Session Mode
   const [workoutSession, setWorkoutSession] = useState<SessionResponse | null>(null);
@@ -261,7 +270,7 @@ export function AICamera() {
     if (workflowState === "idle" || isConnected) return;
 
     setCalibrationPassed(false);
-    setCalibrationStableFrames(0);
+    setCalibrationWindowScore(0);
     setCurrentFacing("unknown");
     setFacingFeedback("");
     setBodyPositionFeedback("");
@@ -310,10 +319,10 @@ export function AICamera() {
       suggestions.push({
         category: "camera",
         title: "Adjust the camera setup first",
-        description: "The exercise should not progress while the body is partly outside the frame.",
+        description: "The exercise should not progress while key joints are outside the guide frame.",
         action: isMobileDevice()
           ? framingProfile.mobileSetup
-          : "Move back until your full body stays inside the cyan guide frame.",
+          : framingProfile.label,
       });
     }
 
@@ -371,35 +380,30 @@ export function AICamera() {
     if (!landmarks || landmarks.length < 33) return "";
 
     const profile = EXERCISE_FRAMING[selectedExercise as keyof typeof EXERCISE_FRAMING] ?? EXERCISE_FRAMING.squat;
+    const requiredIdxs: number[] = (profile as any).requiredLandmarks ?? [11, 12, 23, 24, 25, 26];
 
-    // Key body points
-    const nose = landmarks[0];
-    const leftShoulder = landmarks[11];
-    const rightShoulder = landmarks[12];
-    const leftHip = landmarks[23];
-    const rightHip = landmarks[24];
-    const leftAnkle = landmarks[27];
-    const rightAnkle = landmarks[28];
-
-    // Check if key points are visible
     const visibilityThreshold = 0.5;
-    const keyPoints = [leftShoulder, rightShoulder, leftHip, rightHip, leftAnkle, rightAnkle];
-    const visiblePoints = keyPoints.filter(p => p && p.visibility > visibilityThreshold);
-
-    if (visiblePoints.length < 4) {
-      return "⚠️ Move back - Can't see your full body";
+    const requiredPoints = requiredIdxs
+      .map((idx) => landmarks[idx])
+      .filter(Boolean);
+    const visibleRequired = requiredPoints.filter((p: any) => p.visibility > visibilityThreshold);
+    const requiredMinVisible = Math.max(2, Math.ceil(requiredIdxs.length * 0.6));
+    if (visibleRequired.length < requiredMinVisible) {
+      return "⚠️ Adjust camera - Keep the highlighted joints inside the cyan box";
     }
 
     const bodyLandmarks = landmarks
       .slice(11)
       .filter((point) => point && point.visibility > visibilityThreshold);
 
-    if (bodyLandmarks.length < 8) {
-      return "⚠️ Move back - Need a clearer full-body view";
+    if (bodyLandmarks.length < 6) {
+      return "⚠️ Adjust camera - Need a clearer body view";
     }
 
-    const xs = bodyLandmarks.map((point) => point.x);
-    const ys = bodyLandmarks.map((point) => point.y);
+    // Use only required points for sizing, so we never demand a full-body frame.
+    const sizingPoints = visibleRequired.length > 0 ? visibleRequired : bodyLandmarks;
+    const xs = sizingPoints.map((point: any) => point.x);
+    const ys = sizingPoints.map((point: any) => point.y);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -407,28 +411,11 @@ export function AICamera() {
     const bodyWidthRatio = maxX - minX;
     const bodyHeightRatio = maxY - minY;
 
-    const topMargin = profile.guide.y;
-    const bottomMargin = profile.guide.y + profile.guide.height;
     const leftMargin = profile.guide.x;
     const rightMargin = profile.guide.x + profile.guide.width;
 
-    // Check if head is cut off (priority check)
-    if (nose && nose.visibility > visibilityThreshold && nose.y < topMargin) {
-      return "⬆️ Step back - Head is cut off";
-    }
-
-    // Check if feet are cut off (priority check)
-    if (
-      (leftAnkle && leftAnkle.visibility > visibilityThreshold && leftAnkle.y > bottomMargin) ||
-      (rightAnkle && rightAnkle.visibility > visibilityThreshold && rightAnkle.y > bottomMargin)
-    ) {
-      return "⬇️ Step back - Feet are cut off";
-    }
-
     if (minX < leftMargin || maxX > rightMargin) {
-      return selectedExercise === "pushup" || selectedExercise === "plank"
-        ? "↔️ Move camera farther or sideways - Body is too wide for the frame"
-        : "↔️ Step back - Body is too wide for the frame";
+      return "↔️ Adjust camera - Move so the highlighted joints stay inside the cyan box";
     }
 
     if (bodyHeightRatio > profile.maxHeight || bodyWidthRatio > profile.maxWidth) {
@@ -711,12 +698,24 @@ export function AICamera() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    // Downscale the frame before encoding to reduce CPU/network.
+    // This improves latency and helps calibration stay responsive.
+    const sourceW = video.videoWidth || 0;
+    const sourceH = video.videoHeight || 0;
+    if (sourceW <= 0 || sourceH <= 0) return;
+
+    const maxW = 640;
+    const scale = Math.min(1, maxW / sourceW);
+    const targetW = Math.max(1, Math.round(sourceW * scale));
+    const targetH = Math.max(1, Math.round(sourceH * scale));
+
+    canvas.width = targetW;
+    canvas.height = targetH;
+    ctx.drawImage(video, 0, 0, targetW, targetH);
 
     // Convert to base64
-    const frameData = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+    const jpegQuality = sessionPurposeRef.current === "calibration" ? 0.55 : 0.6;
+    const frameData = canvas.toDataURL("image/jpeg", jpegQuality).split(",")[1];
     const timestamp = Date.now();
 
     // Send frame to WebSocket
@@ -726,7 +725,7 @@ export function AICamera() {
   const startFrameCapture = useCallback(() => {
     if (animationFrameRef.current) return;
 
-    const minFrameInterval = 1000 / targetFPS;
+    const baseInterval = 1000 / targetFPS;
 
     const tick = (now: number) => {
       if (!connectionActiveRef.current) {
@@ -738,7 +737,9 @@ export function AICamera() {
         pendingFrameRef.current = false;
       }
 
-      if (!pendingFrameRef.current && now - frameSentAtRef.current >= minFrameInterval) {
+      // Adapt interval to server round-trip time to avoid UI jank on slow devices.
+      const adaptiveInterval = Math.max(baseInterval, avgRoundTripMsRef.current * 0.9);
+      if (!pendingFrameRef.current && now - frameSentAtRef.current >= adaptiveInterval) {
         const frameWasSent = captureFrame();
         if (frameWasSent) {
           pendingFrameRef.current = true;
@@ -779,13 +780,6 @@ export function AICamera() {
     } = options ?? {};
 
     try {
-      // Stop any ongoing speech
-      try {
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-        }
-      } catch {}
-
       if (workoutSession && workoutFinishMode !== "keep" && workoutSession.status === "in_progress") {
         if (workoutFinishMode === "complete") {
           await sessionsApi.completeSession(workoutSession.id);
@@ -807,13 +801,11 @@ export function AICamera() {
       sessionPurposeRef.current = "none";
       autoCalibrationRequestedRef.current = false;
       autoStartedAnalysisRef.current = false;
-      lastSpokenRef.current = "";
-      lastSpokenAtRef.current = 0;
       resetAnalysisMetrics();
 
       if (!keepCalibration) {
         setCalibrationPassed(false);
-        setCalibrationStableFrames(0);
+        setCalibrationWindowScore(0);
         setCurrentFacing("unknown");
         setFacingFeedback("");
         setBodyPositionFeedback("");
@@ -837,32 +829,6 @@ export function AICamera() {
     }
   }, [disconnect, endSession, isConnected, resetAnalysisMetrics, stopCamera, stopFrameCapture, workoutSession]);
 
-  const speak = useCallback((text: string) => {
-    if (!voiceEnabled) return;
-    if (typeof window === "undefined") return;
-    if (!("speechSynthesis" in window)) return;
-    const trimmed = text.trim();
-    if (!trimmed) return;
-
-    const now = Date.now();
-    // Anti-spam: don't repeat the same phrase, and don't speak too frequently.
-    if (trimmed === lastSpokenRef.current && now - lastSpokenAtRef.current < 6000) return;
-    if (now - lastSpokenAtRef.current < 2500) return;
-
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(trimmed);
-      u.rate = 1.05;
-      u.pitch = 1.0;
-      u.lang = "en-US";
-      window.speechSynthesis.speak(u);
-      lastSpokenRef.current = trimmed;
-      lastSpokenAtRef.current = now;
-    } catch (e) {
-      console.error("TTS speak failed:", e);
-    }
-  }, [voiceEnabled]);
-
   const createAiSession = useCallback(async (purpose: SessionPurpose) => {
     sessionPurposeRef.current = purpose;
     const sessionInfo = await aiServiceApi.createSession({
@@ -876,7 +842,7 @@ export function AICamera() {
     if (isStreaming) return;
     await startCamera();
     setCalibrationPassed(false);
-    setCalibrationStableFrames(0);
+    setCalibrationWindowScore(0);
     setCurrentFacing("unknown");
     setFacingFeedback("");
     setBodyPositionFeedback("");
@@ -950,10 +916,17 @@ export function AICamera() {
           isFacingValid(resolvedFacing);
 
         if (sessionPurposeRef.current === "calibration") {
-          setCalibrationStableFrames((previous) => {
-            const next = frameReady ? previous + 1 : 0;
+          setCalibrationWindowScore((previous) => {
+            // Keep a rolling score so a single bad frame doesn't reset everything.
+            const next = Math.max(
+              0,
+              Math.min(
+                CALIBRATION_WINDOW_FRAMES,
+                previous + (frameReady ? 1 : -2),
+              ),
+            );
 
-            if (next >= CALIBRATION_STABLE_FRAMES) {
+            if (next >= CALIBRATION_STABLE_FRAMES && !calibrationPassed) {
               setCalibrationPassed(true);
               setWorkflowState("analyzing");
               sessionPurposeRef.current = "analysis";
@@ -966,7 +939,7 @@ export function AICamera() {
           });
         }
       } else if (sessionPurposeRef.current === "calibration") {
-        setCalibrationStableFrames(0);
+        setCalibrationWindowScore((prev) => Math.max(0, prev - 2));
       }
 
       if (sessionPurposeRef.current === "analysis") {
@@ -991,10 +964,6 @@ export function AICamera() {
           }
         }
 
-        // Voice hint: speak the first feedback message when available.
-        if (resolvedFeedback.length > 0) {
-          speak(String(resolvedFeedback[0]));
-        }
       }
     } else if (lastMessage.type === "session_end") {
       setSessionRecommendations(lastMessage.summary.recommendations ?? []);
@@ -1031,10 +1000,21 @@ export function AICamera() {
       });
     } else if (lastMessage.type === "error") {
       if (sessionPurposeRef.current === "calibration" && lastMessage.code === "POSE_NOT_DETECTED") {
-        setBodyPositionFeedback("⚠️ Move back - Can't detect your full body yet");
-        setCalibrationStableFrames(0);
+        setBodyPositionFeedback("⚠️ Adjust camera - Can't detect required body points yet");
+        setCalibrationWindowScore((prev) => Math.max(0, prev - 3));
       } else {
         toast.error(`${lastMessage.code}: ${lastMessage.message}`);
+      }
+    }
+    // Update a rough client-side RTT estimate (WS send -> response).
+    // Used to adapt capture interval and keep UI responsive on long sessions.
+    if (pendingFrameRef.current) {
+      const now = Date.now();
+      const sentAt = frameSentAtRef.current;
+      if (sentAt > 0 && now >= sentAt) {
+        const rtt = now - sentAt;
+        const prev = avgRoundTripMsRef.current;
+        avgRoundTripMsRef.current = prev * 0.85 + rtt * 0.15;
       }
     }
   }, [lastMessage, drawSkeleton, analyzeBodyPosition, workoutSession, getCurrentExercise, currentSetNumber, completedSets, completeCurrentSet, getFacingFeedback, isFacingValid, teardownSession, buildAdaptiveAdjustments, bodyPositionFeedback, selectedExercise]);
@@ -1079,17 +1059,17 @@ export function AICamera() {
   }, [disconnect, stopCamera, stopFrameCapture]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">AI Exercise Analysis</h1>
-        <p className="text-[#64748B] mt-2">
-          Real-time form analysis powered by AI
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+      <div className="rounded-2xl border bg-gradient-to-br from-white via-white to-slate-50 p-5 shadow-sm">
+        <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">AI Camera</h1>
+        <p className="mt-2 text-sm text-slate-600 md:text-base">
+          Real-time form analysis with auto-calibration.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Camera Feed */}
-        <Card className="lg:col-span-2">
+        <Card className="lg:col-span-2 border-0 bg-white/70 shadow-xl backdrop-blur">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Camera className="h-5 w-5" />
@@ -1099,7 +1079,7 @@ export function AICamera() {
           <CardContent>
             <div
               ref={videoContainerRef}
-              className="relative w-full bg-black rounded-lg overflow-hidden"
+              className="relative w-full overflow-hidden rounded-2xl border border-slate-200 bg-black shadow-sm"
               style={{ aspectRatio: isStreaming ? videoAspectRatio : 4 / 3 }}
             >
               <video
@@ -1139,7 +1119,7 @@ export function AICamera() {
               {/* Fullscreen Button */}
               <button
                 onClick={toggleFullscreen}
-                className="absolute top-4 left-4 bg-black/50 hover:bg-black/70 text-white p-2 rounded-lg transition-colors"
+                className="absolute top-4 left-4 rounded-lg bg-black/50 p-2 text-white transition-colors hover:bg-black/70"
                 title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
               >
                 {isFullscreen ? (
@@ -1149,22 +1129,9 @@ export function AICamera() {
                 )}
               </button>
 
-              {/* Voice toggle */}
-              <button
-                onClick={() => setVoiceEnabled((v) => !v)}
-                className="absolute top-4 left-16 bg-black/50 hover:bg-black/70 text-white p-2 rounded-lg transition-colors"
-                title={voiceEnabled ? "Mute voice hints" : "Enable voice hints"}
-              >
-                {voiceEnabled ? (
-                  <Volume2 className="h-5 w-5" />
-                ) : (
-                  <VolumeX className="h-5 w-5" />
-                )}
-              </button>
-
               {/* Body Position Feedback Overlay */}
               {isStreaming && bodyPositionFeedback && (
-                <div className={`absolute top-4 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg font-semibold ${
+                <div className={`absolute top-4 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg font-semibold shadow ${
                   bodyPositionFeedback.includes('Perfect') || bodyPositionFeedback.includes('Good')
                     ? 'bg-green-500/90 text-white'
                     : 'bg-orange-500/90 text-white'
@@ -1186,7 +1153,7 @@ export function AICamera() {
 
               {/* Live feedback overlay (during exercise) */}
               {isConnected && workflowState === "analyzing" && (currentPhase || formFeedback.length > 0) && (
-                <div className="absolute bottom-4 left-4 right-4 bg-black/70 px-4 py-3 rounded-lg">
+                <div className="absolute bottom-4 left-4 right-4 rounded-xl bg-black/70 px-4 py-3 backdrop-blur">
                   <div className="text-white text-sm space-y-1">
                     {currentPhase && (
                       <div className="font-semibold">
@@ -1201,6 +1168,16 @@ export function AICamera() {
                   </div>
                 </div>
               )}
+
+              {/* Bottom-left state pill */}
+              <div className="absolute bottom-4 left-4 flex flex-wrap gap-2">
+                <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-slate-900 shadow">
+                  {EXERCISE_TYPES.find((t) => t.value === selectedExercise)?.label ?? selectedExercise}
+                </span>
+                <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-slate-700 shadow">
+                  {workflowState === "calibrating" ? "Calibrating" : workflowState === "analyzing" ? "Analyzing" : "Preview"}
+                </span>
+              </div>
 
               {/* Position Guide Instruction */}
               {isStreaming && workflowState === "calibrating" && (
@@ -1250,13 +1227,13 @@ export function AICamera() {
                       {facingFeedback || "Waiting for angle"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600">Stable frames</span>
-                    <span className="font-medium text-slate-900">
-                      {calibrationStableFrames} / {CALIBRATION_STABLE_FRAMES}
-                    </span>
-                  </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">Stable frames</span>
+                  <span className="font-medium text-slate-900">
+                      {calibrationWindowScore} / {CALIBRATION_STABLE_FRAMES}
+                  </span>
                 </div>
+              </div>
                 <p className="text-xs text-slate-500">
                   The exercise will only start after the framing and camera angle stay correct for a short moment.
                 </p>
@@ -1297,7 +1274,7 @@ export function AICamera() {
                 {isStreaming && !isConnected && (
                   <div className="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
                     {isCalibrating
-                      ? "Calibrating… Hold the camera steady and keep your full body inside the frame."
+                      ? `Calibrating… ${framingProfile.label}`
                       : calibrationPassed
                       ? "Ready. Start moving to begin the exercise."
                       : "Preparing calibration…"}
@@ -1318,7 +1295,7 @@ export function AICamera() {
         {/* Stats & Feedback */}
         <div className="space-y-6">
           {/* Connection Status */}
-          <Card>
+          <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
             <CardContent className="pt-6">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -1333,6 +1310,12 @@ export function AICamera() {
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-[#64748B]">Workflow</span>
                   <Badge variant="outline">{workflowState}</Badge>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-[#64748B]">Exercise</span>
+                  <Badge variant="outline">
+                    {EXERCISE_TYPES.find((t) => t.value === selectedExercise)?.label ?? selectedExercise}
+                  </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-[#64748B]">Detected angle</span>
@@ -1552,18 +1535,17 @@ export function AICamera() {
       </div>
 
       {/* Instructions */}
-      <Card>
+      <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
         <CardHeader>
           <CardTitle>How to Use</CardTitle>
         </CardHeader>
         <CardContent>
           <ol className="list-decimal list-inside space-y-2 text-sm text-[#64748B]">
-            <li>Select an exercise and choose the right camera layout before opening the camera</li>
-            <li>Open the camera and place your body inside the cyan guide frame</li>
-            <li>Run calibration first. The app will check framing and body angle before analysis starts</li>
-            <li>Rotate to the required view for the exercise. Current exercises work best from the side</li>
-            <li>Start analysis only after calibration passes</li>
-            <li>Perform the exercise with proper form and keep your whole body visible during the movement</li>
+            <li>Select an exercise</li>
+            <li>Tap “Open Camera”</li>
+            <li>Follow the cyan guide box until calibration passes</li>
+            <li>Start moving — analysis begins automatically once calibrated</li>
+            <li>Keep the relevant joints in the frame (it does not require full-body)</li>
             <li>Use fullscreen if you want a larger preview</li>
             <li>Stop the session when finished</li>
           </ol>
@@ -1573,9 +1555,6 @@ export function AICamera() {
               💡 Tips for Best Experience:
             </p>
             <ul className="text-sm text-blue-800 space-y-1 ml-4">
-              <li>• <strong>30 FPS</strong> is the best default. Higher FPS increases CPU and network load</li>
-              <li>• Desktop mode works best with a laptop webcam in a 4:3 full-body setup</li>
-              <li>• Mobile mode uses a portrait 9:16 framing and expects the phone to be placed on a stable surface</li>
               <li>• {framingProfile.mobileSetup}</li>
               <li>• Good lighting and a clean background improve pose tracking</li>
             </ul>

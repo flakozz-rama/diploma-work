@@ -16,10 +16,11 @@ import {
 } from "../ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { consultationsApi, filesApi, supportApi } from "@/lib/api";
-import type { ConsultationActivityResponse, ConsultationMessageResponse, ConsultationResponse, SupportOverviewResponse, SupportReportResponse } from "@/types/api";
+import type { ConsultationMessageResponse, ConsultationResponse, SupportOverviewResponse, SupportReportResponse } from "@/types/api";
 import { LoadingSpinner } from "../ui/loading-spinner";
 import { toast } from "sonner";
-import { getApiBaseUrl } from "@/lib/config";
+import { getWsBaseUrl } from "@/lib/config";
+import { getAccessToken } from "@/lib/auth-tokens";
 
 export function SupportDashboard() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
@@ -27,7 +28,6 @@ export function SupportDashboard() {
   const [tickets, setTickets] = useState<ConsultationResponse[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConsultationMessageResponse[]>([]);
-  const [activity, setActivity] = useState<ConsultationActivityResponse[]>([]);
   const [overview, setOverview] = useState<SupportOverviewResponse | null>(null);
   const [report, setReport] = useState<SupportReportResponse | null>(null);
   const [message, setMessage] = useState("");
@@ -76,12 +76,13 @@ export function SupportDashboard() {
     setWsConnected(false);
   }, []);
 
-  const connectWs = useCallback((ticketId: string) => {
+  const connectWs = useCallback(async (ticketId: string) => {
     disconnectWs();
     try {
-      const apiUrl = getApiBaseUrl();
-      const wsBase = apiUrl.replace(/^http/i, "ws");
-      const ws = new WebSocket(`${wsBase}/ws/consultations/${ticketId}`);
+      const wsBase = getWsBaseUrl();
+      const token = await getAccessToken();
+      const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
+      const ws = new WebSocket(`${wsBase}/ws/consultations/${ticketId}${tokenParam}`);
       ws.onopen = () => setWsConnected(true);
       ws.onclose = () => setWsConnected(false);
       ws.onerror = () => setWsConnected(false);
@@ -133,19 +134,16 @@ export function SupportDashboard() {
     const loadMessages = async () => {
       if (!selectedTicketId) {
         setMessages([]);
-        setActivity([]);
         disconnectWs();
         return;
       }
       try {
         setMessagesLoading(true);
-        const [messageData, activityData] = await Promise.all([
+        const [messageData] = await Promise.all([
           consultationsApi.getMessages(selectedTicketId),
-          consultationsApi.getActivity(selectedTicketId),
         ]);
         setMessages(messageData);
-        setActivity(activityData);
-        connectWs(selectedTicketId);
+        void connectWs(selectedTicketId);
       } catch (error) {
         console.error("Failed to load ticket messages:", error);
         toast.error("Failed to load ticket messages");
@@ -272,7 +270,6 @@ export function SupportDashboard() {
       }
       setMessage("");
       await handleTicketUpdate("IN_PROGRESS", trimmed || undefined);
-      setActivity(await consultationsApi.getActivity(selectedTicket.id));
     } catch (error) {
       console.error("Failed to send support message:", error);
       toast.error("Failed to send response");
@@ -543,22 +540,6 @@ export function SupportDashboard() {
                           <p className={`text-xs mt-1 ${msg.authorRole === 'USER' ? 'text-[#64748B]' : 'text-white/70'}`}>
                             {msg.authorName} • {new Date(msg.createdAt).toLocaleString()}
                           </p>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="space-y-2 rounded-xl border bg-[#F8FAFC] p-3">
-                  <div className="text-sm font-medium">Activity Trail</div>
-                  {activity.length === 0 ? (
-                    <p className="text-sm text-[#64748B]">No activity recorded yet.</p>
-                  ) : (
-                    activity.slice(-6).map((item) => (
-                      <div key={item.id} className="text-sm">
-                        <div className="font-medium text-[#0F172A]">{item.description}</div>
-                        <div className="text-xs text-[#64748B]">
-                          {item.actorName} • {new Date(item.createdAt).toLocaleString()}
                         </div>
                       </div>
                     ))

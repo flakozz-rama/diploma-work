@@ -10,18 +10,15 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
-import { MessageSquare, Paperclip, Send, Users, Video } from "lucide-react";
+import { Paperclip, Send } from "lucide-react";
 import { consultationsApi, filesApi, profileApi } from "@/lib/api";
 import { storage } from "@/lib/storage";
-import { getApiBaseUrl } from "@/lib/config";
-import type {
-  ConsultationActivityResponse,
-  ConsultationMessageResponse,
-  ConsultationResponse,
-  ConsultationSlotResponse,
-} from "@/types/api";
+import { getApiBaseUrl, getWsBaseUrl } from "@/lib/config";
+import { useAuth } from "@/contexts/AuthContext";
+import type { ConsultationMessageResponse, ConsultationResponse, ConsultationSlotResponse } from "@/types/api";
 import { toast } from "sonner";
 import { Calendar } from "../ui/calendar";
+import { getAccessToken } from "@/lib/auth-tokens";
 
 const coachTypes = [
   { id: "fitness", title: "Fitness Coach", description: "Technique, exercise selection, and weekly structure." },
@@ -32,10 +29,15 @@ const coachTypes = [
 export function Consultations() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const { user } = useAuth();
+  const isStaffView = Boolean(user?.roles?.some((r) => r === "COACH" || r === "SUPPORT" || r === "ADMIN"));
+  const currentUserId = user?.id ?? null;
   const [requests, setRequests] = useState<ConsultationResponse[]>([]);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConsultationMessageResponse[]>([]);
-  const [activity, setActivity] = useState<ConsultationActivityResponse[]>([]);
   const [slots, setSlots] = useState<ConsultationSlotResponse[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -48,8 +50,11 @@ export function Consultations() {
   });
   const [messageText, setMessageText] = useState("");
   const [attachmentThumbs, setAttachmentThumbs] = useState<Record<string, string>>({});
-  const [wsConnected, setWsConnected] = useState(false);
+  const [wsState, setWsState] = useState<"disconnected" | "connecting" | "connected" | "error">("disconnected");
   const [email, setEmail] = useState("");
+  const [staffFilter, setStaffFilter] = useState<"mine" | "unassigned" | "all">("mine");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [coachTypeFilter, setCoachTypeFilter] = useState<string>("all");
   const [formData, setFormData] = useState({
     coachType: "fitness",
     format: "chat",
@@ -79,6 +84,38 @@ export function Consultations() {
     void loadData();
   }, []);
 
+  const filteredRequests = useMemo(() => {
+    let list = [...requests];
+
+    if (isStaffView) {
+      if (staffFilter === "mine" && currentUserId) {
+        list = list.filter((c) => c.assignedUserId === currentUserId);
+      } else if (staffFilter === "unassigned") {
+        list = list.filter((c) => !c.assignedUserId);
+      }
+    }
+
+    if (statusFilter !== "all") {
+      list = list.filter((c) => String(c.status).toUpperCase() === statusFilter);
+    }
+    if (coachTypeFilter !== "all") {
+      list = list.filter((c) => String(c.coachType).toLowerCase() === coachTypeFilter);
+    }
+
+    return list;
+  }, [requests, isStaffView, staffFilter, currentUserId, statusFilter, coachTypeFilter]);
+
+  useEffect(() => {
+    if (!filteredRequests.length) {
+      setSelectedRequestId(null);
+      return;
+    }
+    setSelectedRequestId((current) => {
+      if (current && filteredRequests.some((c) => c.id === current)) return current;
+      return filteredRequests[0].id;
+    });
+  }, [filteredRequests]);
+
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) || null;
   const videoRoomUrl = useMemo(() => {
     if (!selectedRequestId || selectedRequest?.preferredFormat !== "video") return null;
@@ -87,6 +124,7 @@ export function Consultations() {
 
   const loadSlots = useCallback(async () => {
     if (!selectedRequest) return;
+    if (isStaffView) return;
     try {
       const from = slotRange?.from ? startOfDay(slotRange.from).toISOString() : undefined;
       const to = slotRange?.to ? endOfDay(slotRange.to).toISOString() : undefined;
@@ -95,18 +133,37 @@ export function Consultations() {
         from,
         to,
       });
-      setSlots(items);
+      const preferred = String(selectedRequest.preferredFormat || "").toLowerCase();
+      const filtered = preferred
+        ? items.filter((slot) => String(slot.preferredFormat || "").toLowerCase() === preferred)
+        : items;
+      setSlots(filtered);
     } catch (error) {
       console.error("Failed to load slots:", error);
       toast.error("Failed to load slots");
     }
-  }, [selectedRequest, slotRange]);
+  }, [selectedRequest, slotRange, isStaffView]);
 
   useEffect(() => {
     void loadSlots();
   }, [loadSlots]);
 
-  const disconnectWs = useCallback(() => {
+  useEffect(() => {
+    if (!selectedRequestId) return;
+    setSlotRange({
+      from: new Date(),
+      to: addDays(new Date(), 6),
+    });
+  }, [selectedRequestId]);
+
+  const disconnectWs = useCallback((resetRetry: boolean = true) => {
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (resetRetry) {
+      reconnectAttemptRef.current = 0;
+    }
     if (wsRef.current) {
       try {
         wsRef.current.close(1000, "disconnect");
@@ -115,47 +172,70 @@ export function Consultations() {
       }
       wsRef.current = null;
     }
-    setWsConnected(false);
+    setWsState("disconnected");
   }, []);
 
-  const connectWs = useCallback((consultationId: string) => {
-    disconnectWs();
-    try {
-      const apiUrl = getApiBaseUrl();
-      const wsBase = apiUrl.replace(/^http/i, "ws");
-      let token: string | null = null;
+  const connectWs = useCallback(
+    async (consultationId: string) => {
+      disconnectWs(false);
+      setWsState("connecting");
+
       try {
-        const stored = storage.getItemSync("auth_tokens");
-        if (stored) {
-          const tokens = JSON.parse(stored);
-          token = tokens?.accessToken || null;
-        }
+        const wsBase = getWsBaseUrl();
+        const token = await getAccessToken();
+        const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
+        const ws = new WebSocket(`${wsBase}/ws/consultations/${consultationId}${tokenParam}`);
+
+        ws.onopen = () => {
+          reconnectAttemptRef.current = 0;
+          setWsState("connected");
+        };
+
+        ws.onclose = (event) => {
+          wsRef.current = null;
+          const wasIntentional = event.code === 1000 && event.reason === "disconnect";
+          if (wasIntentional) {
+            setWsState("disconnected");
+            return;
+          }
+
+          // Exponential backoff reconnect (mobile background, token race, network).
+          const attempt = Math.min(reconnectAttemptRef.current + 1, 8);
+          reconnectAttemptRef.current = attempt;
+          const delay = Math.min(10_000, 500 * Math.pow(2, attempt - 1));
+
+          setWsState("error");
+          reconnectTimerRef.current = window.setTimeout(() => {
+            void connectWs(consultationId);
+          }, delay);
+        };
+
+        ws.onerror = () => {
+          setWsState("error");
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type === "history" && Array.isArray(data.messages)) {
+              setMessages(data.messages);
+            }
+            if (data.type === "message" && data.message) {
+              setMessages((current) => [...current, data.message]);
+            }
+          } catch (error) {
+            console.error("Failed to parse WS message:", error);
+          }
+        };
+
+        wsRef.current = ws;
       } catch (error) {
-        // ignore
+        console.error("Failed to connect WS:", error);
+        setWsState("error");
       }
-      const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
-      const ws = new WebSocket(`${wsBase}/ws/consultations/${consultationId}${tokenParam}`);
-      ws.onopen = () => setWsConnected(true);
-      ws.onclose = () => setWsConnected(false);
-      ws.onerror = () => setWsConnected(false);
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === "history" && Array.isArray(data.messages)) {
-            setMessages(data.messages);
-          }
-          if (data.type === "message" && data.message) {
-            setMessages((current) => [...current, data.message]);
-          }
-        } catch (error) {
-          console.error("Failed to parse WS message:", error);
-        }
-      };
-      wsRef.current = ws;
-    } catch (error) {
-      console.error("Failed to connect WS:", error);
-    }
-  }, [disconnectWs]);
+    },
+    [disconnectWs],
+  );
 
   const handleCancelBooking = async () => {
     if (!selectedRequest) return;
@@ -228,10 +308,14 @@ export function Consultations() {
   }, [messages, attachmentThumbs]);
 
   useEffect(() => {
+    // Keep latest messages visible (especially on mobile).
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length]);
+
+  useEffect(() => {
     const loadDetails = async () => {
       if (!selectedRequestId || !selectedRequest) {
         setMessages([]);
-        setActivity([]);
         setSlots([]);
         disconnectWs();
         return;
@@ -239,19 +323,12 @@ export function Consultations() {
 
       try {
         setMessageLoading(true);
-        const [messageData, activityData, slotData] = await Promise.all([
+        const [messageData] = await Promise.all([
           consultationsApi.getMessages(selectedRequestId),
-          consultationsApi.getActivity(selectedRequestId),
-          consultationsApi.getSlots({ coachType: selectedRequest.coachType }),
         ]);
         setMessages(messageData);
-        setActivity(activityData);
-        setSlots(slotData.filter((slot) => slot.preferredFormat === selectedRequest.preferredFormat || selectedRequest.preferredFormat === "chat"));
-        if (selectedRequest.preferredFormat === "chat") {
-          connectWs(selectedRequestId);
-        } else {
-          disconnectWs();
-        }
+        // Always connect websocket for realtime updates (works for both chat/video consultations).
+        void connectWs(selectedRequestId);
       } catch (error) {
         console.error("Failed to load consultation details:", error);
         toast.error("Failed to load consultation details");
@@ -273,6 +350,7 @@ export function Consultations() {
   );
 
   const handleSubmit = async () => {
+    if (isStaffView) return;
     if (!formData.goal.trim()) {
       toast.error("Add a short goal for the consultation request.");
       return;
@@ -308,7 +386,7 @@ export function Consultations() {
 
     try {
       setSendingMessage(true);
-      if (wsConnected && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      if (wsState === "connected" && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(
           JSON.stringify({
             type: "message",
@@ -326,7 +404,6 @@ export function Consultations() {
         setMessages((current) => [...current, created]);
       }
       setMessageText("");
-      setActivity(await consultationsApi.getActivity(selectedRequestId));
     } catch (error) {
       console.error("Failed to send consultation message:", error);
       toast.error("Failed to send message");
@@ -348,12 +425,12 @@ export function Consultations() {
   };
 
   const handleBookSlot = async (slotId: string) => {
+    if (isStaffView) return;
     if (!selectedRequestId) return;
     try {
       setBookingSlotId(slotId);
       const updated = await consultationsApi.bookSlot(selectedRequestId, { slotId });
       setRequests((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setActivity(await consultationsApi.getActivity(selectedRequestId));
       setSlots((current) => current.filter((item) => item.id !== slotId));
       toast.success("Consultation slot booked.");
     } catch (error) {
@@ -364,23 +441,63 @@ export function Consultations() {
     }
   };
 
+  const handleStaffAssignToMe = async () => {
+    if (!isStaffView || !selectedRequest || !currentUserId) return;
+    try {
+      setSubmitting(true);
+      const updated = await consultationsApi.update(selectedRequest.id, { assignedUserId: currentUserId });
+      setRequests((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success("Assigned to you.");
+    } catch (error) {
+      console.error("Failed to assign consultation:", error);
+      toast.error("Failed to assign consultation");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStaffStatusChange = async (status: string) => {
+    if (!isStaffView || !selectedRequest) return;
+    try {
+      setSubmitting(true);
+      const updated = await consultationsApi.update(selectedRequest.id, { status });
+      setRequests((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success("Status updated.");
+    } catch (error) {
+      console.error("Failed to update status:", error);
+      toast.error("Failed to update status");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStaffRouteRole = async (role: string) => {
+    if (!isStaffView || !selectedRequest) return;
+    try {
+      setSubmitting(true);
+      const updated = await consultationsApi.update(selectedRequest.id, { assignedRole: role });
+      setRequests((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success("Routed.");
+    } catch (error) {
+      console.error("Failed to route role:", error);
+      toast.error("Failed to route role");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <div className="space-y-6 md:space-y-8">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold mb-2">Consultations</h1>
-        <p className="text-sm md:text-base text-[#64748B]">
-          Real consultation threads, booking slots, attachments, and activity history
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+      <div className="rounded-2xl border bg-gradient-to-br from-white via-white to-slate-50 p-5 shadow-sm">
+        <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">Consultations</h1>
+        <p className="mt-2 text-sm text-slate-600 md:text-base">
+          Threads, attachments, booking slots, and video rooms.
         </p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <InfoCard icon={Users} title="Find a Coach" description="Create a real consultation request backed by the backend workflow." />
-        <InfoCard icon={MessageSquare} title="Threaded Messages" description="Keep all replies and file attachments inside a persistent message history." />
-        <InfoCard icon={Video} title="Book a Slot" description="Choose an available coach slot instead of leaving scheduling as a placeholder." />
-      </div>
-
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-        <Card>
+        {!isStaffView ? (
+        <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
           <CardHeader>
             <CardTitle>Request a Consultation</CardTitle>
             <CardDescription>Create a request and immediately move into the scheduling workflow</CardDescription>
@@ -450,39 +567,112 @@ export function Consultations() {
             </Button>
           </CardContent>
         </Card>
+        ) : (
+          <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+            <CardHeader>
+              <CardTitle>Staff Inbox</CardTitle>
+              <CardDescription>Filter and handle incoming consultation requests</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-3">
+              <div>
+                <Label>Assignments</Label>
+                <Select value={staffFilter} onValueChange={(v) => setStaffFilter(v as any)}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mine">Mine</SelectItem>
+                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                    <SelectItem value="all">All</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Status</Label>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="OPEN">OPEN</SelectItem>
+                    <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
+                    <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
+                    <SelectItem value="COMPLETED">COMPLETED</SelectItem>
+                    <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Coach Type</Label>
+                <Select value={coachTypeFilter} onValueChange={setCoachTypeFilter}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    {coachTypes.map((coach) => (
+                      <SelectItem key={coach.id} value={coach.id}>
+                        {coach.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
-        <Card>
+        <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
           <CardHeader>
-            <CardTitle>Your Requests</CardTitle>
-            <CardDescription>Select a request to see messages, activity, and bookable slots</CardDescription>
+            <CardTitle>{isStaffView ? "Consultations" : "Your Requests"}</CardTitle>
+            <CardDescription>
+              {isStaffView
+                ? "Select a thread to reply, assign, and update status"
+                : "Select a request to see messages and bookable slots"}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {loading ? (
               <p className="text-sm text-[#64748B]">Loading consultations...</p>
-            ) : requests.length === 0 ? (
+            ) : filteredRequests.length === 0 ? (
               <p className="text-sm text-[#64748B]">No consultation requests yet.</p>
             ) : (
-              requests.map((request) => (
-                <button
-                  key={request.id}
-                  type="button"
-                  onClick={() => setSelectedRequestId(request.id)}
-                  className={`w-full rounded-xl border p-4 text-left transition ${
-                    request.id === selectedRequestId ? "border-[#3B82F6] bg-[#EFF6FF]" : "hover:bg-[#F8FAFC]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="font-medium">{request.goal}</div>
-                    <Badge variant="outline">{request.status}</Badge>
-                  </div>
-                  <div className="mt-2 text-sm text-[#64748B]">
-                    {request.coachType} • {request.preferredFormat}
-                  </div>
-                  <div className="mt-1 text-xs text-[#64748B]">
-                    {request.scheduledFor ? `Scheduled: ${new Date(request.scheduledFor).toLocaleString()}` : "Not scheduled yet"}
-                  </div>
-                </button>
-              ))
+              <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">
+                {filteredRequests.map((request) => (
+                  <button
+                    key={request.id}
+                    type="button"
+                    onClick={() => setSelectedRequestId(request.id)}
+                    className={`group w-full rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-blue-400/40 ${
+                      request.id === selectedRequestId
+                        ? "border-blue-200 bg-blue-50 shadow-sm"
+                        : "border-slate-200 bg-white/70 hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-slate-900">{request.goal}</div>
+                        <div className="mt-1 text-xs text-slate-500">
+                          {request.coachType} • {request.preferredFormat}
+                        </div>
+                      </div>
+                      <Badge variant="outline" className="shrink-0">
+                        {request.status}
+                      </Badge>
+                    </div>
+                    {isStaffView ? (
+                      <div className="mt-2 text-xs text-slate-500">
+                        {request.requesterName || request.requesterEmail}
+                        {request.assignedUserName ? ` • Assigned: ${request.assignedUserName}` : " • Unassigned"}
+                      </div>
+                    ) : null}
+                    <div className="mt-1 text-xs text-slate-500">
+                      {request.scheduledFor ? `Scheduled: ${new Date(request.scheduledFor).toLocaleString()}` : "Not scheduled yet"}
+                    </div>
+                  </button>
+                ))}
+              </div>
             )}
           </CardContent>
         </Card>
@@ -490,14 +680,41 @@ export function Consultations() {
 
       {selectedRequest ? (
         <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-          <Card>
+          <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
             <CardHeader>
-              <CardTitle>Conversation</CardTitle>
-              <CardDescription>{selectedRequest.goal}</CardDescription>
+              <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+                <div className="space-y-1">
+                  <CardTitle>Conversation</CardTitle>
+                  <CardDescription>
+                    {selectedRequest.goal}
+                    {isStaffView ? ` • ${selectedRequest.requesterName || selectedRequest.requesterEmail}` : ""}
+                  </CardDescription>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={
+                    wsState === "connected"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : wsState === "connecting"
+                        ? "border-amber-200 bg-amber-50 text-amber-700"
+                        : wsState === "error"
+                          ? "border-red-200 bg-red-50 text-red-700"
+                          : "border-slate-200 bg-slate-50 text-slate-700"
+                  }
+                >
+                  {wsState === "connected"
+                    ? "Realtime: connected"
+                    : wsState === "connecting"
+                      ? "Realtime: connecting"
+                      : wsState === "error"
+                        ? "Realtime: reconnecting"
+                        : "Realtime: off"}
+                </Badge>
+              </div>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="flex h-[70vh] flex-col gap-4">
               {selectedRequest.preferredFormat === "video" && videoRoomUrl ? (
-                <div className="rounded-xl border bg-[#F8FAFC] p-4">
+                <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <div>
                       <div className="font-medium">Video call room</div>
@@ -513,18 +730,17 @@ export function Consultations() {
                       Open room
                     </Button>
                   </div>
-                  <div className="mt-2 text-xs text-[#64748B] break-all">{videoRoomUrl}</div>
                 </div>
               ) : null}
-              <div className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl border p-3">
+              <div className="flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white/60 p-4">
                 {messageLoading ? (
                   <p className="text-sm text-[#64748B]">Loading messages...</p>
                 ) : messages.length === 0 ? (
                   <p className="text-sm text-[#64748B]">No messages yet.</p>
                 ) : (
                   messages.map((msg) => (
-                    <div key={msg.id} className={`flex ${msg.authorRole === "USER" ? "justify-start" : "justify-end"}`}>
-                      <div className={`max-w-[85%] rounded-xl px-3 py-2 ${msg.authorRole === "USER" ? "bg-[#F1F5F9]" : "gradient-primary text-white"}`}>
+                    <div key={msg.id} className={`flex ${currentUserId && msg.authorUserId === currentUserId ? "justify-end" : "justify-start"}`}>
+                      <div className={`max-w-[85%] rounded-xl px-3 py-2 ${currentUserId && msg.authorUserId === currentUserId ? "gradient-primary text-white" : "bg-[#F1F5F9]"}`}>
                         {msg.messageText ? <p className="text-sm">{msg.messageText}</p> : null}
                         {msg.attachmentUrl ? (
                           <div className="mt-2 space-y-2">
@@ -541,19 +757,20 @@ export function Consultations() {
                               href={msg.attachmentUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className={`block text-xs underline ${msg.authorRole === "USER" ? "text-[#2563EB]" : "text-white"}`}
+                              className={`block text-xs underline ${currentUserId && msg.authorUserId === currentUserId ? "text-white" : "text-[#2563EB]"}`}
                             >
                               Open attachment
                             </a>
                           </div>
                         ) : null}
-                        <p className={`mt-1 text-xs ${msg.authorRole === "USER" ? "text-[#64748B]" : "text-white/75"}`}>
+                        <p className={`mt-1 text-xs ${currentUserId && msg.authorUserId === currentUserId ? "text-white/75" : "text-[#64748B]"}`}>
                           {msg.authorName} • {new Date(msg.createdAt).toLocaleString()}
                         </p>
                       </div>
                     </div>
                   ))
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
               <input
@@ -567,12 +784,23 @@ export function Consultations() {
                 }}
               />
 
-              <div className="flex gap-2">
-                <Input value={messageText} onChange={(e) => setMessageText(e.target.value)} placeholder="Write a message to the coach or support team" />
-                <Button variant="outline" size="icon" onClick={() => attachmentInputRef.current?.click()}>
+              <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/70 p-2">
+                <Input
+                  value={messageText}
+                  onChange={(e) => setMessageText(e.target.value)}
+                  placeholder={isStaffView ? "Reply to the user..." : "Write a message..."}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void handleSendMessage();
+                    }
+                  }}
+                  className="border-0 bg-transparent shadow-none focus-visible:ring-0"
+                />
+                <Button variant="outline" size="icon" onClick={() => attachmentInputRef.current?.click()} aria-label="Attach file">
                   <Paperclip className="h-4 w-4" />
                 </Button>
-                <Button className="gradient-primary text-white" size="icon" onClick={() => void handleSendMessage()} disabled={sendingMessage}>
+                <Button className="gradient-primary text-white" size="icon" onClick={() => void handleSendMessage()} disabled={sendingMessage} aria-label="Send message">
                   <Send className="h-4 w-4" />
                 </Button>
               </div>
@@ -580,14 +808,67 @@ export function Consultations() {
           </Card>
 
           <div className="space-y-6">
-            <Card>
+            {isStaffView ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Staff Actions</CardTitle>
+                  <CardDescription>Assign, route, and update status</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="rounded-xl border bg-[#F8FAFC] p-4 space-y-2">
+                    <div className="text-sm">
+                      <span className="font-medium">Requester:</span>{" "}
+                      {selectedRequest.requesterName || selectedRequest.requesterEmail}
+                    </div>
+                    <div className="text-sm">
+                      <span className="font-medium">Assigned:</span>{" "}
+                      {selectedRequest.assignedUserName || "Unassigned"}{" "}
+                      <span className="text-[#64748B]">({selectedRequest.assignedRole})</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <Button
+                        size="sm"
+                        onClick={() => void handleStaffAssignToMe()}
+                        disabled={submitting || selectedRequest.assignedUserId === currentUserId || !currentUserId}
+                      >
+                        Assign to me
+                      </Button>
+                      <Select value={selectedRequest.status} onValueChange={(v) => void handleStaffStatusChange(v)}>
+                        <SelectTrigger className="w-[180px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="OPEN">OPEN</SelectItem>
+                          <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
+                          <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
+                          <SelectItem value="COMPLETED">COMPLETED</SelectItem>
+                          <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select value={selectedRequest.assignedRole} onValueChange={(v) => void handleStaffRouteRole(v)}>
+                        <SelectTrigger className="w-[200px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="COACH">COACH</SelectItem>
+                          <SelectItem value="SUPPORT">SUPPORT</SelectItem>
+                          <SelectItem value="ADMIN">ADMIN</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : null}
+            {!isStaffView ? (
+            <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
               <CardHeader>
                 <CardTitle>Available Slots</CardTitle>
                 <CardDescription>Book a real coach slot matching this consultation type</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 {selectedRequest.scheduledFor ? (
-                  <div className="rounded-xl border bg-[#F8FAFC] p-4">
+                  <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
                     <div className="font-medium">Scheduled</div>
                     <div className="mt-1 text-sm text-[#64748B]">
                       {new Date(selectedRequest.scheduledFor).toLocaleString()}
@@ -603,7 +884,7 @@ export function Consultations() {
                   </div>
                 ) : null}
 
-                <div className="rounded-xl border p-4">
+                <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
                   <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
                     <div className="font-medium">Calendar</div>
                     <div className="text-sm text-[#64748B]">
@@ -617,7 +898,7 @@ export function Consultations() {
                       selected={slotRange}
                       onSelect={setSlotRange}
                       numberOfMonths={1}
-                      className="rounded-lg border bg-white p-2"
+                      className="rounded-xl border bg-white p-2"
                     />
                   </div>
                 </div>
@@ -625,7 +906,7 @@ export function Consultations() {
                   <p className="text-sm text-[#64748B]">No matching slots available yet.</p>
                 ) : (
                   slots.map((slot) => (
-                    <div key={slot.id} className="rounded-xl border p-4">
+                    <div key={slot.id} className="rounded-2xl border border-slate-200 bg-white/70 p-4">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <div className="font-medium">{slot.staffName || slot.staffRole}</div>
@@ -647,47 +928,11 @@ export function Consultations() {
                 )}
               </CardContent>
             </Card>
+            ) : null}
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Activity Timeline</CardTitle>
-                <CardDescription>Audit trail for status changes, scheduling, and messages</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {activity.length === 0 ? (
-                  <p className="text-sm text-[#64748B]">No activity yet.</p>
-                ) : (
-                  activity.map((item) => (
-                    <div key={item.id} className="rounded-xl border-l-2 border-[#3B82F6] bg-[#F8FAFC] p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="font-medium">{item.description}</div>
-                        <Badge variant="outline">{item.activityType}</Badge>
-                      </div>
-                      <div className="mt-1 text-sm text-[#64748B]">
-                        {item.actorName} • {new Date(item.createdAt).toLocaleString()}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
           </div>
         </div>
       ) : null}
     </div>
-  );
-}
-
-function InfoCard({ icon: Icon, title, description }: { icon: typeof Users; title: string; description: string }) {
-  return (
-    <Card className="text-center">
-      <CardContent className="pt-6">
-        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#3B82F6]/10 mx-auto">
-          <Icon className="h-8 w-8 text-[#3B82F6]" />
-        </div>
-        <h3 className="font-semibold mb-2">{title}</h3>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </CardContent>
-    </Card>
   );
 }
