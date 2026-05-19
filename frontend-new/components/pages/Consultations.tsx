@@ -9,7 +9,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
-import { Paperclip, Send, Search, Star, MessageSquare } from "lucide-react";
+import { Paperclip, Send, Search, MessageSquare, Star } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { consultationsApi, filesApi, profileApi } from "@/lib/api";
@@ -57,7 +57,7 @@ const coachCatalog = [
     avatarSeed: "Recovery",
     available: true,
   },
-];
+] as const;
 
 export function Consultations() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
@@ -674,7 +674,7 @@ export function Consultations() {
                       }}
                     >
                       <MessageSquare className="h-4 w-4 mr-2" />
-                      Start Chat
+                      Create Request
                     </Button>
                   </CardContent>
                 </Card>
@@ -834,6 +834,27 @@ export function Consultations() {
                         }`}
                       >
                         <div className="flex items-start gap-3">
+                          <Avatar className="mt-0.5 h-9 w-9 shrink-0">
+                            <AvatarImage
+                              src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
+                                isStaffView
+                                  ? request.requesterUserId || request.requesterEmail || request.id
+                                  : request.assignedUserId || request.assignedUserEmail || request.coachType || request.id,
+                              )}`}
+                            />
+                            <AvatarFallback className="bg-gradient-to-br from-[#3B82F6] to-[#22D3EE] text-white text-xs">
+                              {String(
+                                (isStaffView ? request.requesterName || request.requesterEmail : request.assignedUserName || request.assignedUserEmail || request.coachType) ??
+                                  "C",
+                              )
+                                .split(" ")
+                                .filter(Boolean)
+                                .slice(0, 2)
+                                .map((part) => part[0])
+                                .join("")
+                                .toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-2">
                               <div className="truncate font-medium text-sm text-slate-900">{request.goal}</div>
@@ -842,6 +863,11 @@ export function Consultations() {
                             <div className="mt-1 text-xs text-slate-500 truncate">
                               {request.coachType} • {request.preferredFormat}
                             </div>
+                            {!isStaffView ? (
+                              <div className="mt-1 text-[11px] text-slate-500 truncate">
+                                {request.assignedUserName || request.assignedUserEmail || "Awaiting coach assignment"}
+                              </div>
+                            ) : null}
                             {isStaffView ? (
                               <div className="mt-1 text-[11px] text-slate-500 truncate">
                                 {request.requesterName || request.requesterEmail}
