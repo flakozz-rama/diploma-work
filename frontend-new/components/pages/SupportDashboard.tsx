@@ -40,6 +40,22 @@ export function SupportDashboard() {
   const [attachmentThumbs, setAttachmentThumbs] = useState<Record<string, string>>({});
   const [reportDays, setReportDays] = useState(30);
 
+  const mergeMessages = useCallback((incoming: ConsultationMessageResponse[]) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    setMessages((current) => {
+      const map = new Map<string, ConsultationMessageResponse>();
+      for (const msg of current) {
+        if (msg?.id) map.set(msg.id, msg);
+      }
+      for (const msg of incoming) {
+        if (msg?.id && !map.has(msg.id)) map.set(msg.id, msg);
+      }
+      const merged = Array.from(map.values());
+      merged.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      return merged;
+    });
+  }, []);
+
   useEffect(() => {
     const loadTickets = async () => {
       try {
@@ -90,10 +106,10 @@ export function SupportDashboard() {
         try {
           const data = JSON.parse(event.data);
           if (data.type === "history" && Array.isArray(data.messages)) {
-            setMessages(data.messages);
+            mergeMessages(data.messages);
           }
           if (data.type === "message" && data.message) {
-            setMessages((current) => [...current, data.message]);
+            mergeMessages([data.message]);
           }
         } catch (error) {
           console.error("Failed to parse WS message:", error);
@@ -103,7 +119,7 @@ export function SupportDashboard() {
     } catch (error) {
       console.error("Failed to connect WS:", error);
     }
-  }, [disconnectWs]);
+  }, [disconnectWs, mergeMessages]);
 
   useEffect(() => {
     const loadThumbs = async () => {

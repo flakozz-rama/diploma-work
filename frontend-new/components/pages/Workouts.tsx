@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { Dumbbell, Target, Calendar, Play, CheckCircle } from "lucide-react";
+import { Dumbbell, Target, Play, CheckCircle } from "lucide-react";
 import { Progress } from "../ui/progress";
 import { Badge } from "../ui/badge";
 import { workoutsApi, sessionsApi, exerciseAnalysesApi } from "@/lib/api";
@@ -30,12 +30,7 @@ export function Workouts() {
   const [analysisSessionId, setAnalysisSessionId] = useState<string | null>(null);
   const [analyses, setAnalyses] = useState<ExerciseAnalysisResponse[]>([]);
 
-  useEffect(() => {
-    fetchWorkouts();
-    fetchHistory();
-  }, [selectedDifficulty]);
-
-  const fetchWorkouts = async () => {
+  const fetchWorkouts = useCallback(async () => {
     try {
       setLoading(true);
       const data = await workoutsApi.getAll(
@@ -48,16 +43,21 @@ export function Workouts() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedDifficulty]);
 
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async () => {
     try {
       const data = await sessionsApi.getHistory(10, 0);
       setHistory(data);
     } catch (error) {
       console.error('Failed to fetch history:', error);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void fetchWorkouts();
+    void fetchHistory();
+  }, [fetchHistory, fetchWorkouts]);
 
   const handleStartWorkout = async (workoutId: string) => {
     try {
@@ -107,27 +107,29 @@ export function Workouts() {
   }
 
   return (
-    <div className="space-y-6 md:space-y-8">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold mb-2">Workouts</h1>
-        <p className="text-sm md:text-base text-[#64748B]">Browse workout plans and track your training sessions</p>
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+      <div className="rounded-2xl border bg-gradient-to-br from-white via-white to-slate-50 p-5 shadow-sm">
+        <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">Workouts</h1>
+        <p className="mt-2 text-sm text-slate-600 md:text-base">
+          Browse plans, start sessions, and review your history.
+        </p>
       </div>
 
       <Tabs defaultValue="browse" className="space-y-6">
         <TabsList className="grid w-full max-w-md grid-cols-2">
           <TabsTrigger value="browse">
             <Dumbbell className="h-4 w-4 mr-2" />
-            Browse Plans
+            Plans
           </TabsTrigger>
           <TabsTrigger value="history">
             <Target className="h-4 w-4 mr-2" />
-            My History
+            History
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="browse" className="space-y-6">
           {/* Filter */}
-          <Card>
+          <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
             <CardContent className="pt-6">
               <div className="flex gap-2">
                 <Button
@@ -166,7 +168,10 @@ export function Workouts() {
           {workouts.length > 0 ? (
             <div className="grid gap-4 md:gap-6">
               {workouts.map((workout) => (
-                <Card key={workout.id} className="overflow-hidden">
+                <Card
+                  key={workout.id}
+                  className="overflow-hidden border-0 bg-white/70 shadow-xl backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:shadow-2xl"
+                >
                   <CardContent className="p-6">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
                       <div>
@@ -195,9 +200,9 @@ export function Workouts() {
                       </Button>
                     </div>
 
-                    <div className="space-y-2">
-                      <h4 className="font-medium text-sm">Exercises ({workout.exercises.length})</h4>
-                      {workout.exercises.slice(0, 5).map((exercise, i) => (
+                      <div className="space-y-2">
+                        <h4 className="font-medium text-sm">Exercises ({workout.exercises.length})</h4>
+                      {workout.exercises.slice(0, 5).map((exercise) => (
                         <div
                           key={exercise.id}
                           className="flex justify-between items-center p-2 bg-[#F8FAFC] rounded-lg"
@@ -227,7 +232,7 @@ export function Workouts() {
               ))}
             </div>
           ) : (
-            <Card>
+            <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
               <CardContent className="py-12 text-center">
                 <p className="text-muted-foreground">No workout plans available yet.</p>
                 <p className="text-sm text-muted-foreground mt-2">
@@ -242,7 +247,7 @@ export function Workouts() {
           {history.length > 0 ? (
             <div className="grid gap-4 md:gap-6">
               {history.map((session) => (
-                <Card key={session.id} className="overflow-hidden">
+                <Card key={session.id} className="overflow-hidden border-0 bg-white/70 shadow-xl backdrop-blur">
                   <CardContent className="p-6">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
                       <div>

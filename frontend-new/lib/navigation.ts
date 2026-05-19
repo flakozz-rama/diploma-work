@@ -39,7 +39,6 @@ export function getNavItems(user: UserInfo | null | undefined): NavItem[] {
     return [
       { id: "coach-dashboard", label: "Coach", icon: Dumbbell, href: "/coach-dashboard", section: "work" },
       { id: "consultations", label: "Consultations", icon: MessageSquare, href: "/consultations", section: "work" },
-      { id: "ai-camera", label: "AI Camera", icon: Camera, href: "/ai-camera", section: "training" },
       { id: "dashboard", label: "Dashboard", icon: Home, href: "/dashboard", section: "main" },
       { id: "profile", label: "Profile", icon: User, href: "/profile", section: "main" },
     ];

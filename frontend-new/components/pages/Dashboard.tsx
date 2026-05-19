@@ -8,9 +8,12 @@ import { Progress } from "../ui/progress";
 import { progressApi, profileApi, sessionsApi } from "@/lib/api";
 import type { ProgressResponse, ProfileResponse, SessionSummaryResponse, StatsDto } from "@/types/api";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function Dashboard() {
   const router = useRouter();
+  const { user } = useAuth();
+  const isStaffView = Boolean(user?.roles?.some((r) => r === "COACH" || r === "SUPPORT" || r === "ADMIN"));
   const [stats, setStats] = useState<StatsDto | null>(null);
   const [weeklyProgress, setWeeklyProgress] = useState<ProgressResponse | null>(null);
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
@@ -94,20 +97,22 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card
-          className="cursor-pointer hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-2 hover:border-[#10B981] group"
-          onClick={() => router.push('/ai-camera')}
-        >
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-14 h-14 rounded-xl bg-[#10B981]/10 flex items-center justify-center group-hover:bg-[#10B981]/20 transition-colors">
-                <Video className="h-7 w-7 text-[#10B981]" />
+        {!isStaffView ? (
+          <Card
+            className="cursor-pointer hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-2 hover:border-[#10B981] group"
+            onClick={() => router.push('/ai-camera')}
+          >
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-14 h-14 rounded-xl bg-[#10B981]/10 flex items-center justify-center group-hover:bg-[#10B981]/20 transition-colors">
+                  <Video className="h-7 w-7 text-[#10B981]" />
+                </div>
               </div>
-            </div>
-            <h3 className="text-base font-semibold mb-2">AI Camera</h3>
-            <p className="text-sm text-[#64748B] leading-relaxed">Real-time exercise analysis</p>
-          </CardContent>
-        </Card>
+              <h3 className="text-base font-semibold mb-2">AI Camera</h3>
+              <p className="text-sm text-[#64748B] leading-relaxed">Real-time exercise analysis</p>
+            </CardContent>
+          </Card>
+        ) : null}
 
         <Card
           className="cursor-pointer hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-2 hover:border-[#F59E0B] group"

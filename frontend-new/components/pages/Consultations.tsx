@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { DateRange } from "react-day-picker";
-import { addDays, endOfDay, format, startOfDay } from "date-fns";
+import { addDays, endOfDay, format, isSameDay, startOfDay } from "date-fns";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
@@ -11,13 +10,13 @@ import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { Paperclip, Send } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { consultationsApi, filesApi, profileApi } from "@/lib/api";
 import { storage } from "@/lib/storage";
 import { getApiBaseUrl, getWsBaseUrl } from "@/lib/config";
 import { useAuth } from "@/contexts/AuthContext";
 import type { ConsultationMessageResponse, ConsultationResponse, ConsultationSlotResponse } from "@/types/api";
 import { toast } from "sonner";
-import { Calendar } from "../ui/calendar";
 import { getAccessToken } from "@/lib/auth-tokens";
 
 const coachTypes = [
@@ -44,10 +43,8 @@ export function Consultations() {
   const [messageLoading, setMessageLoading] = useState(false);
   const [sendingMessage, setSendingMessage] = useState(false);
   const [bookingSlotId, setBookingSlotId] = useState<string | null>(null);
-  const [slotRange, setSlotRange] = useState<DateRange | undefined>({
-    from: new Date(),
-    to: addDays(new Date(), 6),
-  });
+  const [slotsFrom, setSlotsFrom] = useState<Date>(startOfDay(new Date()));
+  const [selectedSlotDay, setSelectedSlotDay] = useState<Date | null>(null);
   const [messageText, setMessageText] = useState("");
   const [attachmentThumbs, setAttachmentThumbs] = useState<Record<string, string>>({});
   const [wsState, setWsState] = useState<"disconnected" | "connecting" | "connected" | "error">("disconnected");
@@ -61,6 +58,27 @@ export function Consultations() {
     goal: "",
     notes: "",
   });
+
+  const mergeMessages = useCallback(
+    (incoming: ConsultationMessageResponse[]) => {
+      if (!Array.isArray(incoming) || incoming.length === 0) return;
+      setMessages((current) => {
+        const map = new Map<string, ConsultationMessageResponse>();
+        for (const msg of current) {
+          if (msg?.id) map.set(msg.id, msg);
+        }
+        for (const msg of incoming) {
+          if (msg?.id && !map.has(msg.id)) {
+            map.set(msg.id, msg);
+          }
+        }
+        const merged = Array.from(map.values());
+        merged.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        return merged;
+      });
+    },
+    [setMessages],
+  );
 
   useEffect(() => {
     const loadData = async () => {
@@ -122,12 +140,36 @@ export function Consultations() {
     return `/video-room?consultationId=${encodeURIComponent(selectedRequestId)}`;
   }, [selectedRequestId, selectedRequest?.preferredFormat]);
 
+  const isBookingEnabled = Boolean(!isStaffView && selectedRequest?.preferredFormat === "video");
+  const weekDays = useMemo(() => {
+    const start = startOfDay(slotsFrom);
+    return Array.from({ length: 7 }).map((_, i) => addDays(start, i));
+  }, [slotsFrom]);
+
+  const slotCountByDay = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const d of weekDays) {
+      map.set(startOfDay(d).toISOString(), 0);
+    }
+    for (const slot of slots) {
+      const key = startOfDay(new Date(slot.startsAt)).toISOString();
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  }, [slots, weekDays]);
+
+  const visibleSlots = useMemo(() => {
+    if (!selectedSlotDay) return slots;
+    return slots.filter((s) => isSameDay(new Date(s.startsAt), selectedSlotDay));
+  }, [slots, selectedSlotDay]);
+
   const loadSlots = useCallback(async () => {
     if (!selectedRequest) return;
     if (isStaffView) return;
     try {
-      const from = slotRange?.from ? startOfDay(slotRange.from).toISOString() : undefined;
-      const to = slotRange?.to ? endOfDay(slotRange.to).toISOString() : undefined;
+      // Week window (7 days).
+      const from = startOfDay(slotsFrom).toISOString();
+      const to = endOfDay(addDays(startOfDay(slotsFrom), 6)).toISOString();
       const items = await consultationsApi.getSlots({
         coachType: selectedRequest.coachType,
         from,
@@ -142,7 +184,7 @@ export function Consultations() {
       console.error("Failed to load slots:", error);
       toast.error("Failed to load slots");
     }
-  }, [selectedRequest, slotRange, isStaffView]);
+  }, [selectedRequest, slotsFrom, isStaffView]);
 
   useEffect(() => {
     void loadSlots();
@@ -150,10 +192,8 @@ export function Consultations() {
 
   useEffect(() => {
     if (!selectedRequestId) return;
-    setSlotRange({
-      from: new Date(),
-      to: addDays(new Date(), 6),
-    });
+    setSlotsFrom(startOfDay(new Date()));
+    setSelectedSlotDay(null);
   }, [selectedRequestId]);
 
   const disconnectWs = useCallback((resetRetry: boolean = true) => {
@@ -218,10 +258,10 @@ export function Consultations() {
           try {
             const data = JSON.parse(event.data);
             if (data.type === "history" && Array.isArray(data.messages)) {
-              setMessages(data.messages);
+              mergeMessages(data.messages);
             }
             if (data.type === "message" && data.message) {
-              setMessages((current) => [...current, data.message]);
+              mergeMessages([data.message]);
             }
           } catch (error) {
             console.error("Failed to parse WS message:", error);
@@ -234,7 +274,7 @@ export function Consultations() {
         setWsState("error");
       }
     },
-    [disconnectWs],
+    [disconnectWs, mergeMessages],
   );
 
   const handleCancelBooking = async () => {
@@ -376,7 +416,7 @@ export function Consultations() {
     }
   };
 
-  const handleSendMessage = async (attachment?: { url: string; key: string }) => {
+  const handleSendMessage = useCallback(async (attachment?: { url: string; key: string }) => {
     if (!selectedRequestId) return;
     const trimmedMessage = messageText.trim();
     if (!trimmedMessage && !attachment) {
@@ -401,7 +441,7 @@ export function Consultations() {
           attachmentUrl: attachment?.url,
           attachmentKey: attachment?.key,
         });
-        setMessages((current) => [...current, created]);
+        mergeMessages([created]);
       }
       setMessageText("");
     } catch (error) {
@@ -410,7 +450,7 @@ export function Consultations() {
     } finally {
       setSendingMessage(false);
     }
-  };
+  }, [mergeMessages, messageText, selectedRequestId, wsState]);
 
   const handleAttachmentUpload = async (file?: File) => {
     if (!file || !selectedRequestId) return;
@@ -495,444 +535,526 @@ export function Consultations() {
         </p>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+      <Tabs
+        defaultValue={
+          isStaffView ? "chats" : filteredRequests.length > 0 ? "chats" : "new"
+        }
+        className="space-y-6"
+      >
+        <TabsList className={`grid w-full max-w-md ${isStaffView ? "grid-cols-1" : "grid-cols-2"}`}>
+          <TabsTrigger value="chats">My Chats</TabsTrigger>
+          {!isStaffView ? <TabsTrigger value="new">New Request</TabsTrigger> : null}
+        </TabsList>
+
         {!isStaffView ? (
-        <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
-          <CardHeader>
-            <CardTitle>Request a Consultation</CardTitle>
-            <CardDescription>Create a request and immediately move into the scheduling workflow</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <Label htmlFor="consult-email">Contact Email</Label>
-                <Input id="consult-email" value={email} disabled className="mt-1" />
-              </div>
-              <div>
-                <Label>Preferred Format</Label>
-                <Select value={formData.format} onValueChange={(value) => setFormData((current) => ({ ...current, format: value }))}>
-                  <SelectTrigger className="mt-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="chat">Chat</SelectItem>
-                    <SelectItem value="video">Video Call</SelectItem>
-                    <SelectItem value="program-review">Program Review</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div>
-              <Label>Coach Type</Label>
-              <Select value={formData.coachType} onValueChange={(value) => setFormData((current) => ({ ...current, coachType: value }))}>
-                <SelectTrigger className="mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {coachTypes.map((coach) => (
-                    <SelectItem key={coach.id} value={coach.id}>
-                      {coach.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {nextSuggestedCoach ? <p className="mt-2 text-sm text-[#64748B]">{nextSuggestedCoach.description}</p> : null}
-            </div>
-
-            <div>
-              <Label htmlFor="consult-goal">Main Goal</Label>
-              <Input
-                id="consult-goal"
-                className="mt-1"
-                value={formData.goal}
-                onChange={(e) => setFormData((current) => ({ ...current, goal: e.target.value }))}
-                placeholder="Example: improve squat depth and reduce knee cave"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="consult-notes">Notes</Label>
-              <Textarea
-                id="consult-notes"
-                className="mt-1"
-                value={formData.notes}
-                onChange={(e) => setFormData((current) => ({ ...current, notes: e.target.value }))}
-                placeholder="Add pain points, schedule preferences, or context"
-              />
-            </div>
-
-            <Button className="gradient-primary text-white" onClick={handleSubmit} disabled={submitting}>
-              {submitting ? "Saving..." : "Create Consultation"}
-            </Button>
-          </CardContent>
-        </Card>
-        ) : (
-          <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
-            <CardHeader>
-              <CardTitle>Staff Inbox</CardTitle>
-              <CardDescription>Filter and handle incoming consultation requests</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-3">
-              <div>
-                <Label>Assignments</Label>
-                <Select value={staffFilter} onValueChange={(v) => setStaffFilter(v as any)}>
-                  <SelectTrigger className="mt-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mine">Mine</SelectItem>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                    <SelectItem value="all">All</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Status</Label>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="mt-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="OPEN">OPEN</SelectItem>
-                    <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
-                    <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
-                    <SelectItem value="COMPLETED">COMPLETED</SelectItem>
-                    <SelectItem value="CANCELLED">CANCELLED</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Coach Type</Label>
-                <Select value={coachTypeFilter} onValueChange={setCoachTypeFilter}>
-                  <SelectTrigger className="mt-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    {coachTypes.map((coach) => (
-                      <SelectItem key={coach.id} value={coach.id}>
-                        {coach.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
-          <CardHeader>
-            <CardTitle>{isStaffView ? "Consultations" : "Your Requests"}</CardTitle>
-            <CardDescription>
-              {isStaffView
-                ? "Select a thread to reply, assign, and update status"
-                : "Select a request to see messages and bookable slots"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {loading ? (
-              <p className="text-sm text-[#64748B]">Loading consultations...</p>
-            ) : filteredRequests.length === 0 ? (
-              <p className="text-sm text-[#64748B]">No consultation requests yet.</p>
-            ) : (
-              <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">
-                {filteredRequests.map((request) => (
-                  <button
-                    key={request.id}
-                    type="button"
-                    onClick={() => setSelectedRequestId(request.id)}
-                    className={`group w-full rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-blue-400/40 ${
-                      request.id === selectedRequestId
-                        ? "border-blue-200 bg-blue-50 shadow-sm"
-                        : "border-slate-200 bg-white/70 hover:bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-slate-900">{request.goal}</div>
-                        <div className="mt-1 text-xs text-slate-500">
-                          {request.coachType} • {request.preferredFormat}
-                        </div>
-                      </div>
-                      <Badge variant="outline" className="shrink-0">
-                        {request.status}
-                      </Badge>
-                    </div>
-                    {isStaffView ? (
-                      <div className="mt-2 text-xs text-slate-500">
-                        {request.requesterName || request.requesterEmail}
-                        {request.assignedUserName ? ` • Assigned: ${request.assignedUserName}` : " • Unassigned"}
-                      </div>
-                    ) : null}
-                    <div className="mt-1 text-xs text-slate-500">
-                      {request.scheduledFor ? `Scheduled: ${new Date(request.scheduledFor).toLocaleString()}` : "Not scheduled yet"}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {selectedRequest ? (
-        <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-          <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
-            <CardHeader>
-              <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                <div className="space-y-1">
-                  <CardTitle>Conversation</CardTitle>
-                  <CardDescription>
-                    {selectedRequest.goal}
-                    {isStaffView ? ` • ${selectedRequest.requesterName || selectedRequest.requesterEmail}` : ""}
-                  </CardDescription>
-                </div>
-                <Badge
-                  variant="outline"
-                  className={
-                    wsState === "connected"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : wsState === "connecting"
-                        ? "border-amber-200 bg-amber-50 text-amber-700"
-                        : wsState === "error"
-                          ? "border-red-200 bg-red-50 text-red-700"
-                          : "border-slate-200 bg-slate-50 text-slate-700"
-                  }
-                >
-                  {wsState === "connected"
-                    ? "Realtime: connected"
-                    : wsState === "connecting"
-                      ? "Realtime: connecting"
-                      : wsState === "error"
-                        ? "Realtime: reconnecting"
-                        : "Realtime: off"}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="flex h-[70vh] flex-col gap-4">
-              {selectedRequest.preferredFormat === "video" && videoRoomUrl ? (
-                <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
-                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <div>
-                      <div className="font-medium">Video call room</div>
-                      <div className="text-sm text-[#64748B]">
-                        Built-in 1:1 WebRTC room for this consultation.
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      className="gradient-primary text-white"
-                      onClick={() => window.open(videoRoomUrl, "_blank", "noopener,noreferrer")}
-                    >
-                      Open room
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-              <div className="flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white/60 p-4">
-                {messageLoading ? (
-                  <p className="text-sm text-[#64748B]">Loading messages...</p>
-                ) : messages.length === 0 ? (
-                  <p className="text-sm text-[#64748B]">No messages yet.</p>
-                ) : (
-                  messages.map((msg) => (
-                    <div key={msg.id} className={`flex ${currentUserId && msg.authorUserId === currentUserId ? "justify-end" : "justify-start"}`}>
-                      <div className={`max-w-[85%] rounded-xl px-3 py-2 ${currentUserId && msg.authorUserId === currentUserId ? "gradient-primary text-white" : "bg-[#F1F5F9]"}`}>
-                        {msg.messageText ? <p className="text-sm">{msg.messageText}</p> : null}
-                        {msg.attachmentUrl ? (
-                          <div className="mt-2 space-y-2">
-                            {msg.attachmentKey && attachmentThumbs[msg.attachmentKey] ? (
-                              <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className="block">
-                                <img
-                                  src={attachmentThumbs[msg.attachmentKey]}
-                                  alt="Attachment preview"
-                                  className="max-h-48 w-auto rounded-lg border bg-white/60"
-                                />
-                              </a>
-                            ) : null}
-                            <a
-                              href={msg.attachmentUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className={`block text-xs underline ${currentUserId && msg.authorUserId === currentUserId ? "text-white" : "text-[#2563EB]"}`}
-                            >
-                              Open attachment
-                            </a>
-                          </div>
-                        ) : null}
-                        <p className={`mt-1 text-xs ${currentUserId && msg.authorUserId === currentUserId ? "text-white/75" : "text-[#64748B]"}`}>
-                          {msg.authorName} • {new Date(msg.createdAt).toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                  ))
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-
-              <input
-                ref={attachmentInputRef}
-                type="file"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  void handleAttachmentUpload(file);
-                  e.currentTarget.value = "";
-                }}
-              />
-
-              <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/70 p-2">
-                <Input
-                  value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
-                  placeholder={isStaffView ? "Reply to the user..." : "Write a message..."}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSendMessage();
-                    }
-                  }}
-                  className="border-0 bg-transparent shadow-none focus-visible:ring-0"
-                />
-                <Button variant="outline" size="icon" onClick={() => attachmentInputRef.current?.click()} aria-label="Attach file">
-                  <Paperclip className="h-4 w-4" />
-                </Button>
-                <Button className="gradient-primary text-white" size="icon" onClick={() => void handleSendMessage()} disabled={sendingMessage} aria-label="Send message">
-                  <Send className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="space-y-6">
-            {isStaffView ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Staff Actions</CardTitle>
-                  <CardDescription>Assign, route, and update status</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="rounded-xl border bg-[#F8FAFC] p-4 space-y-2">
-                    <div className="text-sm">
-                      <span className="font-medium">Requester:</span>{" "}
-                      {selectedRequest.requesterName || selectedRequest.requesterEmail}
-                    </div>
-                    <div className="text-sm">
-                      <span className="font-medium">Assigned:</span>{" "}
-                      {selectedRequest.assignedUserName || "Unassigned"}{" "}
-                      <span className="text-[#64748B]">({selectedRequest.assignedRole})</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      <Button
-                        size="sm"
-                        onClick={() => void handleStaffAssignToMe()}
-                        disabled={submitting || selectedRequest.assignedUserId === currentUserId || !currentUserId}
-                      >
-                        Assign to me
-                      </Button>
-                      <Select value={selectedRequest.status} onValueChange={(v) => void handleStaffStatusChange(v)}>
-                        <SelectTrigger className="w-[180px]">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="OPEN">OPEN</SelectItem>
-                          <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
-                          <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
-                          <SelectItem value="COMPLETED">COMPLETED</SelectItem>
-                          <SelectItem value="CANCELLED">CANCELLED</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Select value={selectedRequest.assignedRole} onValueChange={(v) => void handleStaffRouteRole(v)}>
-                        <SelectTrigger className="w-[200px]">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="COACH">COACH</SelectItem>
-                          <SelectItem value="SUPPORT">SUPPORT</SelectItem>
-                          <SelectItem value="ADMIN">ADMIN</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ) : null}
-            {!isStaffView ? (
+          <TabsContent value="new" className="space-y-6">
             <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
               <CardHeader>
-                <CardTitle>Available Slots</CardTitle>
-                <CardDescription>Book a real coach slot matching this consultation type</CardDescription>
+                <CardTitle>Request a Consultation</CardTitle>
+                <CardDescription>Create a request and move into the chat and scheduling flow</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {selectedRequest.scheduledFor ? (
-                  <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
-                    <div className="font-medium">Scheduled</div>
-                    <div className="mt-1 text-sm text-[#64748B]">
-                      {new Date(selectedRequest.scheduledFor).toLocaleString()}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" onClick={() => void handleDownloadIcs()}>
-                        Download .ics
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => void handleCancelBooking()} disabled={submitting}>
-                        Cancel booking
-                      </Button>
-                    </div>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div>
+                    <Label htmlFor="consult-email">Contact Email</Label>
+                    <Input id="consult-email" value={email} disabled className="mt-1" />
                   </div>
-                ) : null}
-
-                <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
-                  <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
-                    <div className="font-medium">Calendar</div>
-                    <div className="text-sm text-[#64748B]">
-                      {slotRange?.from ? format(slotRange.from, "MMM d") : "—"}{" "}
-                      {slotRange?.to ? `→ ${format(slotRange.to, "MMM d")}` : ""}
-                    </div>
-                  </div>
-                  <div className="mt-3">
-                    <Calendar
-                      mode="range"
-                      selected={slotRange}
-                      onSelect={setSlotRange}
-                      numberOfMonths={1}
-                      className="rounded-xl border bg-white p-2"
-                    />
+                  <div>
+                    <Label>Preferred Format</Label>
+                    <Select value={formData.format} onValueChange={(value) => setFormData((current) => ({ ...current, format: value }))}>
+                      <SelectTrigger className="mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="chat">Chat</SelectItem>
+                        <SelectItem value="video">Video Call</SelectItem>
+                        <SelectItem value="program-review">Program Review</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
-                {slots.length === 0 ? (
-                  <p className="text-sm text-[#64748B]">No matching slots available yet.</p>
+
+                <div>
+                  <Label>Coach Type</Label>
+                  <Select value={formData.coachType} onValueChange={(value) => setFormData((current) => ({ ...current, coachType: value }))}>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {coachTypes.map((coach) => (
+                        <SelectItem key={coach.id} value={coach.id}>
+                          {coach.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {nextSuggestedCoach ? <p className="mt-2 text-sm text-slate-500">{nextSuggestedCoach.description}</p> : null}
+                </div>
+
+                <div>
+                  <Label htmlFor="consult-goal">Main Goal</Label>
+                  <Input
+                    id="consult-goal"
+                    className="mt-1"
+                    value={formData.goal}
+                    onChange={(e) => setFormData((current) => ({ ...current, goal: e.target.value }))}
+                    placeholder="Example: improve squat depth and reduce knee cave"
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="consult-notes">Notes</Label>
+                  <Textarea
+                    id="consult-notes"
+                    className="mt-1"
+                    value={formData.notes}
+                    onChange={(e) => setFormData((current) => ({ ...current, notes: e.target.value }))}
+                    placeholder="Add pain points, schedule preferences, or context"
+                  />
+                </div>
+
+                <Button className="gradient-primary w-full text-white" onClick={handleSubmit} disabled={submitting}>
+                  {submitting ? "Saving..." : "Create Consultation"}
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        ) : null}
+
+        <TabsContent value="chats" className="space-y-6">
+          {isStaffView ? (
+            <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+              <CardHeader>
+                <CardTitle>Staff Inbox</CardTitle>
+                <CardDescription>Filter and handle incoming consultation requests</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4 md:grid-cols-3">
+                <div>
+                  <Label>Assignments</Label>
+                  <Select value={staffFilter} onValueChange={(v) => setStaffFilter(v as any)}>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="mine">Mine</SelectItem>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      <SelectItem value="all">All</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Status</Label>
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All</SelectItem>
+                      <SelectItem value="OPEN">OPEN</SelectItem>
+                      <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
+                      <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
+                      <SelectItem value="COMPLETED">COMPLETED</SelectItem>
+                      <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Coach Type</Label>
+                  <Select value={coachTypeFilter} onValueChange={setCoachTypeFilter}>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All</SelectItem>
+                      {coachTypes.map((coach) => (
+                        <SelectItem key={coach.id} value={coach.id}>
+                          {coach.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <Card className="lg:col-span-1 border-0 bg-white/70 shadow-xl backdrop-blur">
+              <CardHeader>
+                <CardTitle className="text-lg">{isStaffView ? "Consultations" : "Recent Chats"}</CardTitle>
+                <CardDescription>{isStaffView ? "Pick a request to reply" : "Pick a coach thread to continue"}</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {loading ? (
+                  <div className="p-4 text-sm text-slate-500">Loading consultations...</div>
+                ) : filteredRequests.length === 0 ? (
+                  <div className="p-4 text-sm text-slate-500">No consultation requests yet.</div>
                 ) : (
-                  slots.map((slot) => (
-                    <div key={slot.id} className="rounded-2xl border border-slate-200 bg-white/70 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <div className="font-medium">{slot.staffName || slot.staffRole}</div>
-                          <div className="text-sm text-[#64748B]">
-                            {new Date(slot.startsAt).toLocaleString()} to {new Date(slot.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  <div className="divide-y">
+                    {filteredRequests.map((request) => (
+                      <button
+                        key={request.id}
+                        type="button"
+                        onClick={() => setSelectedRequestId(request.id)}
+                        className={`w-full p-4 text-left transition-colors ${
+                          request.id === selectedRequestId ? "bg-slate-50" : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="truncate font-medium text-sm text-slate-900">{request.goal}</div>
+                              <Badge variant="outline" className="shrink-0">{request.status}</Badge>
+                            </div>
+                            <div className="mt-1 text-xs text-slate-500 truncate">
+                              {request.coachType} • {request.preferredFormat}
+                            </div>
+                            {isStaffView ? (
+                              <div className="mt-1 text-[11px] text-slate-500 truncate">
+                                {request.requesterName || request.requesterEmail}
+                              </div>
+                            ) : null}
                           </div>
                         </div>
-                        <Button
-                          size="sm"
-                          onClick={() => void handleBookSlot(slot.id)}
-                          disabled={bookingSlotId === slot.id || Boolean(selectedRequest.scheduledFor)}
-                        >
-                          {selectedRequest.scheduledFor ? "Booked" : bookingSlotId === slot.id ? "Booking..." : "Book"}
-                        </Button>
-                      </div>
-                      {slot.notes ? <p className="mt-2 text-sm text-[#64748B]">{slot.notes}</p> : null}
-                    </div>
-                  ))
+                      </button>
+                    ))}
+                  </div>
                 )}
               </CardContent>
             </Card>
-            ) : null}
 
+            <div className="lg:col-span-2">
+              {selectedRequest ? (
+                <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+                  <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+                    <CardHeader>
+                      <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+                        <div className="space-y-1">
+                          <CardTitle>Conversation</CardTitle>
+                          <CardDescription>
+                            {selectedRequest.goal}
+                            {isStaffView ? ` • ${selectedRequest.requesterName || selectedRequest.requesterEmail}` : ""}
+                          </CardDescription>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={
+                            wsState === "connected"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : wsState === "connecting"
+                                ? "border-amber-200 bg-amber-50 text-amber-700"
+                                : wsState === "error"
+                                  ? "border-red-200 bg-red-50 text-red-700"
+                                  : "border-slate-200 bg-slate-50 text-slate-700"
+                          }
+                        >
+                          {wsState === "connected"
+                            ? "Realtime: connected"
+                            : wsState === "connecting"
+                              ? "Realtime: connecting"
+                              : wsState === "error"
+                                ? "Realtime: reconnecting"
+                                : "Realtime: off"}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="flex h-[70vh] flex-col gap-4">
+                      {selectedRequest.preferredFormat === "video" && videoRoomUrl ? (
+                        <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
+                          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                            <div>
+                              <div className="font-medium">Video call room</div>
+                              <div className="text-sm text-[#64748B]">
+                                Built-in 1:1 WebRTC room for this consultation.
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              className="gradient-primary text-white"
+                              onClick={() => window.open(videoRoomUrl, "_blank", "noopener,noreferrer")}
+                            >
+                              Open room
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
+                      <div className="flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white/60 p-4">
+                        {messageLoading ? (
+                          <p className="text-sm text-[#64748B]">Loading messages...</p>
+                        ) : messages.length === 0 ? (
+                          <p className="text-sm text-[#64748B]">No messages yet.</p>
+                        ) : (
+                          messages.map((msg) => (
+                            <div
+                              key={msg.id}
+                              className={`flex ${currentUserId && msg.authorUserId === currentUserId ? "justify-end" : "justify-start"}`}
+                            >
+                              <div
+                                className={`max-w-[85%] rounded-2xl px-4 py-2 ${
+                                  currentUserId && msg.authorUserId === currentUserId
+                                    ? "gradient-primary text-white"
+                                    : "bg-[#F1F5F9]"
+                                }`}
+                              >
+                                {msg.messageText ? <p className="text-sm">{msg.messageText}</p> : null}
+                                {msg.attachmentUrl ? (
+                                  <div className="mt-2 space-y-2">
+                                    {msg.attachmentKey && attachmentThumbs[msg.attachmentKey] ? (
+                                      <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className="block">
+                                        <img
+                                          src={attachmentThumbs[msg.attachmentKey]}
+                                          alt="Attachment preview"
+                                          className="max-h-48 w-auto rounded-lg border bg-white/60"
+                                        />
+                                      </a>
+                                    ) : null}
+                                    <a
+                                      href={msg.attachmentUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className={`block text-xs underline ${
+                                        currentUserId && msg.authorUserId === currentUserId ? "text-white" : "text-[#2563EB]"
+                                      }`}
+                                    >
+                                      Open attachment
+                                    </a>
+                                  </div>
+                                ) : null}
+                                <p
+                                  className={`mt-1 text-xs ${
+                                    currentUserId && msg.authorUserId === currentUserId ? "text-white/75" : "text-[#64748B]"
+                                  }`}
+                                >
+                                  {msg.authorName} • {new Date(msg.createdAt).toLocaleString()}
+                                </p>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                        <div ref={messagesEndRef} />
+                      </div>
+
+                      <input
+                        ref={attachmentInputRef}
+                        type="file"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          void handleAttachmentUpload(file);
+                          e.currentTarget.value = "";
+                        }}
+                      />
+
+                      <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/70 p-2">
+                        <Input
+                          value={messageText}
+                          onChange={(e) => setMessageText(e.target.value)}
+                          placeholder={isStaffView ? "Reply to the user..." : "Write a message..."}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              void handleSendMessage();
+                            }
+                          }}
+                          className="border-0 bg-transparent shadow-none focus-visible:ring-0"
+                        />
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => attachmentInputRef.current?.click()}
+                          aria-label="Attach file"
+                        >
+                          <Paperclip className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          className="gradient-primary text-white"
+                          size="icon"
+                          onClick={() => void handleSendMessage()}
+                          disabled={sendingMessage}
+                          aria-label="Send message"
+                        >
+                          <Send className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <div className="space-y-6">
+                    {isStaffView ? (
+                      <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+                        <CardHeader>
+                          <CardTitle>Staff Actions</CardTitle>
+                          <CardDescription>Assign, route, and update status</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          <div className="rounded-2xl border border-slate-200 bg-white/70 p-4 space-y-2">
+                            <div className="text-sm">
+                              <span className="font-medium">Requester:</span>{" "}
+                              {selectedRequest.requesterName || selectedRequest.requesterEmail}
+                            </div>
+                            <div className="text-sm">
+                              <span className="font-medium">Assigned:</span>{" "}
+                              {selectedRequest.assignedUserName || "Unassigned"}{" "}
+                              <span className="text-[#64748B]">({selectedRequest.assignedRole})</span>
+                            </div>
+                            <div className="flex flex-wrap gap-2 pt-2">
+                              <Button
+                                size="sm"
+                                onClick={() => void handleStaffAssignToMe()}
+                                disabled={submitting || selectedRequest.assignedUserId === currentUserId || !currentUserId}
+                              >
+                                Assign to me
+                              </Button>
+                              <Select value={selectedRequest.status} onValueChange={(v) => void handleStaffStatusChange(v)}>
+                                <SelectTrigger className="w-[180px]">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="OPEN">OPEN</SelectItem>
+                                  <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
+                                  <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
+                                  <SelectItem value="COMPLETED">COMPLETED</SelectItem>
+                                  <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <Select value={selectedRequest.assignedRole} onValueChange={(v) => void handleStaffRouteRole(v)}>
+                                <SelectTrigger className="w-[200px]">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="COACH">COACH</SelectItem>
+                                  <SelectItem value="SUPPORT">SUPPORT</SelectItem>
+                                  <SelectItem value="ADMIN">ADMIN</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ) : null}
+
+                    {!isStaffView ? (
+                      <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+                        <CardHeader>
+                          <CardTitle>Available Slots</CardTitle>
+                          <CardDescription>
+                            {isBookingEnabled
+                              ? "Pick a time for your video consultation."
+                              : "Booking is available for video consultations only."}
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          {selectedRequest.scheduledFor ? (
+                            <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
+                              <div className="font-medium">Scheduled</div>
+                              <div className="mt-1 text-sm text-[#64748B]">
+                                {new Date(selectedRequest.scheduledFor).toLocaleString()}
+                              </div>
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                <Button size="sm" variant="outline" onClick={() => void handleDownloadIcs()}>
+                                  Download .ics
+                                </Button>
+                                <Button size="sm" variant="destructive" onClick={() => void handleCancelBooking()} disabled={submitting}>
+                                  Cancel booking
+                                </Button>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          <div className="rounded-2xl border border-slate-200 bg-white/70 p-4">
+                            <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                              <div>
+                                <div className="font-medium">Week</div>
+                                <div className="text-sm text-slate-500">
+                                  {format(weekDays[0], "MMM d")} → {format(weekDays[6], "MMM d")}
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button size="sm" variant="outline" onClick={() => setSlotsFrom((d) => addDays(d, -7))}>
+                                  Prev
+                                </Button>
+                                <Button size="sm" variant="outline" onClick={() => setSlotsFrom(startOfDay(new Date()))}>
+                                  This week
+                                </Button>
+                                <Button size="sm" variant="outline" onClick={() => setSlotsFrom((d) => addDays(d, 7))}>
+                                  Next
+                                </Button>
+                              </div>
+                            </div>
+
+                            <div className="mt-3 grid grid-cols-7 gap-2">
+                              {weekDays.map((d) => {
+                                const key = startOfDay(d).toISOString();
+                                const count = slotCountByDay.get(key) ?? 0;
+                                const active = selectedSlotDay ? isSameDay(d, selectedSlotDay) : false;
+                                return (
+                                  <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setSelectedSlotDay((cur) => (cur && isSameDay(cur, d) ? null : d))}
+                                    className={`rounded-xl border px-2 py-2 text-center text-xs transition ${
+                                      active
+                                        ? "border-blue-200 bg-blue-50 text-slate-900"
+                                        : "border-slate-200 bg-white hover:bg-slate-50"
+                                    }`}
+                                    title={format(d, "PPPP")}
+                                  >
+                                    <div className="font-semibold">{format(d, "EEE")}</div>
+                                    <div className="text-slate-600">{format(d, "d")}</div>
+                                    <div className={`mt-1 text-[11px] ${count > 0 ? "text-emerald-700" : "text-slate-400"}`}>
+                                      {count} slots
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {!isBookingEnabled ? (
+                            <p className="text-sm text-slate-500">
+                              Switch the consultation format to <span className="font-medium">Video Call</span> to book a slot.
+                            </p>
+                          ) : visibleSlots.length === 0 ? (
+                            <p className="text-sm text-[#64748B]">No matching slots available for this week.</p>
+                          ) : (
+                            visibleSlots.map((slot) => (
+                              <div key={slot.id} className="rounded-2xl border border-slate-200 bg-white/70 p-4">
+                                <div className="flex items-center justify-between gap-3">
+                                  <div>
+                                    <div className="font-medium">{slot.staffName || slot.staffRole}</div>
+                                    <div className="text-sm text-[#64748B]">
+                                      {new Date(slot.startsAt).toLocaleString()} to{" "}
+                                      {new Date(slot.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                    </div>
+                                  </div>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => void handleBookSlot(slot.id)}
+                                    disabled={!isBookingEnabled || bookingSlotId === slot.id || Boolean(selectedRequest.scheduledFor)}
+                                  >
+                                    {selectedRequest.scheduledFor ? "Booked" : bookingSlotId === slot.id ? "Booking..." : "Book"}
+                                  </Button>
+                                </div>
+                                {slot.notes ? <p className="mt-2 text-sm text-[#64748B]">{slot.notes}</p> : null}
+                              </div>
+                            ))
+                          )}
+                        </CardContent>
+                      </Card>
+                    ) : null}
+                  </div>
+                </div>
+              ) : (
+                <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+                  <CardContent className="py-16 text-center text-slate-500">
+                    Select a chat to view messages and booking.
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           </div>
-        </div>
-      ) : null}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
