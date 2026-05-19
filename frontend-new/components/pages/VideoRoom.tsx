@@ -107,6 +107,7 @@ export function VideoRoom() {
     remoteStreamRef.current = remoteStream;
     if (remoteVideoRef.current) {
       remoteVideoRef.current.srcObject = remoteStream;
+      void remoteVideoRef.current.play().catch(() => undefined);
     }
 
     pc.ontrack = (event) => {
@@ -135,10 +136,20 @@ export function VideoRoom() {
   }, [sendSignal]);
 
   const startLocalMedia = useCallback(async (iceServers?: RTCIceServer[]) => {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
     localStreamRef.current = stream;
     if (localVideoRef.current) {
       localVideoRef.current.srcObject = stream;
+      // iOS/Safari sometimes requires an explicit play() even with autoPlay.
+      void localVideoRef.current.play().catch(() => undefined);
     }
 
     const pc = ensurePeerConnection(iceServers);
@@ -303,6 +314,11 @@ export function VideoRoom() {
     await cleanup();
   }, [cleanup, sendSignal]);
 
+  const endCallAndBack = useCallback(async () => {
+    await hangup();
+    router.push("/consultations");
+  }, [hangup, router]);
+
   const toggleMute = useCallback(() => {
     const stream = localStreamRef.current;
     if (!stream) return;
@@ -368,11 +384,8 @@ export function VideoRoom() {
             <Button variant="outline" onClick={toggleCamera}>
               {cameraOff ? "Camera On" : "Camera Off"}
             </Button>
-            <Button variant="destructive" onClick={() => void hangup()}>
-              Hang up
-            </Button>
-            <Button variant="secondary" onClick={() => router.push("/consultations")}>
-              Back
+            <Button variant="destructive" onClick={() => void endCallAndBack()}>
+              End call
             </Button>
           </div>
         </CardContent>
