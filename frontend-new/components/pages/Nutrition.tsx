@@ -6,7 +6,8 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
-import { Calculator } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Calculator, UtensilsCrossed } from "lucide-react";
 import { Progress } from "../ui/progress";
 import { Checkbox } from "../ui/checkbox";
 import { nutritionApi, profileApi } from "@/lib/api";
@@ -219,15 +220,28 @@ export function Nutrition() {
   };
 
   return (
-    <div className="space-y-6 md:space-y-8">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold mb-2">Nutrition Planner</h1>
-        <p className="text-sm md:text-base text-[#64748B]">
-          Backend-calculated calories, saved plan history, and coach-visible nutrition targets
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+      <div className="rounded-2xl border bg-gradient-to-br from-white via-white to-slate-50 p-5 shadow-sm">
+        <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">Nutrition</h1>
+        <p className="mt-2 text-sm text-slate-600 md:text-base">
+          Calculate your daily needs and generate AI-powered meal plans.
         </p>
       </div>
 
-      <Card>
+      <Tabs defaultValue="calculator" className="space-y-6">
+        <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsTrigger value="calculator">
+            <Calculator className="h-4 w-4 mr-2" />
+            Calculator
+          </TabsTrigger>
+          <TabsTrigger value="mealplan">
+            <UtensilsCrossed className="h-4 w-4 mr-2" />
+            Meal Plan
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="calculator" className="space-y-6">
+      <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
         <CardHeader>
           <CardTitle>Calculate a Plan</CardTitle>
           <CardDescription>Send your inputs to the backend and store a versioned nutrition plan</CardDescription>
@@ -331,6 +345,40 @@ export function Nutrition() {
         </CardContent>
       </Card>
 
+      {result ? <NutritionPlanCard plan={result} title="Active Nutrition Plan" /> : null}
+
+      <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+        <CardHeader>
+          <CardTitle>Plan History</CardTitle>
+          <CardDescription>Previous calculated plans are stored and visible to coaching tools</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {overview.history.length === 0 ? (
+            <p className="text-sm text-[#64748B]">No saved nutrition plans yet.</p>
+          ) : (
+            overview.history.map((plan) => (
+              <div key={plan.id} className="rounded-xl border p-4">
+                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <div className="font-medium">
+                      {plan.goal} • {plan.calories} kcal
+                    </div>
+                    <div className="text-sm text-[#64748B]">
+                      {new Date(plan.createdAt).toLocaleString()} • {plan.protein}P / {plan.carbs}C / {plan.fats}F
+                    </div>
+                  </div>
+                  <div className={`text-xs font-medium ${plan.active ? "text-[#10B981]" : "text-[#64748B]"}`}>
+                    {plan.active ? "Active" : "Archived"}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+        </TabsContent>
+
+        <TabsContent value="mealplan" className="space-y-6">
       <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
         <Card>
           <CardHeader>
@@ -451,7 +499,7 @@ export function Nutrition() {
           <CardTitle>Food Diary</CardTitle>
           <CardDescription>Log meals against your plan instead of keeping nutrition as static targets only</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+	      <CardContent className="space-y-6">
           <div className="rounded-xl border p-4">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
@@ -538,39 +586,9 @@ export function Nutrition() {
             )}
           </div>
         </CardContent>
-      </Card>
-
-      {result ? <NutritionPlanCard plan={result} title="Active Nutrition Plan" /> : null}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Plan History</CardTitle>
-          <CardDescription>Previous calculated plans are stored and visible to coaching tools</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {overview.history.length === 0 ? (
-            <p className="text-sm text-[#64748B]">No saved nutrition plans yet.</p>
-          ) : (
-            overview.history.map((plan) => (
-              <div key={plan.id} className="rounded-xl border p-4">
-                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <div className="font-medium">
-                      {plan.goal} • {plan.calories} kcal
-                    </div>
-                    <div className="text-sm text-[#64748B]">
-                      {new Date(plan.createdAt).toLocaleString()} • {plan.protein}P / {plan.carbs}C / {plan.fats}F
-                    </div>
-                  </div>
-                  <div className={`text-xs font-medium ${plan.active ? "text-[#10B981]" : "text-[#64748B]"}`}>
-                    {plan.active ? "Active" : "Archived"}
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+	      </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -9,8 +9,9 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
-import { Paperclip, Send } from "lucide-react";
+import { Paperclip, Send, Search, Star, MessageSquare } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { consultationsApi, filesApi, profileApi } from "@/lib/api";
 import { storage } from "@/lib/storage";
 import { getApiBaseUrl, getWsBaseUrl } from "@/lib/config";
@@ -25,8 +26,42 @@ const coachTypes = [
   { id: "recovery", title: "Recovery Specialist", description: "Mobility, warm-up, recovery, and pain-aware adjustments." },
 ];
 
+const coachCatalog = [
+  {
+    id: "fitness",
+    name: "Fitness Coach",
+    specialty: "Technique & program structure",
+    rating: 4.9,
+    reviews: 120,
+    price: "Chat / Video",
+    avatarSeed: "Fitness",
+    available: true,
+  },
+  {
+    id: "nutrition",
+    name: "Nutrition Coach",
+    specialty: "Calories, macros, meal structure",
+    rating: 4.8,
+    reviews: 98,
+    price: "Chat / Video",
+    avatarSeed: "Nutrition",
+    available: true,
+  },
+  {
+    id: "recovery",
+    name: "Recovery Specialist",
+    specialty: "Mobility, recovery, pain-aware adjustments",
+    rating: 4.7,
+    reviews: 84,
+    price: "Chat / Video",
+    avatarSeed: "Recovery",
+    available: true,
+  },
+];
+
 export function Consultations() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const goalInputRef = useRef<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
@@ -52,6 +87,8 @@ export function Consultations() {
   const [staffFilter, setStaffFilter] = useState<"mine" | "unassigned" | "all">("mine");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [coachTypeFilter, setCoachTypeFilter] = useState<string>("all");
+  const [coachSearch, setCoachSearch] = useState("");
+  const [coachAvailability, setCoachAvailability] = useState<"all" | "available">("all");
   const [formData, setFormData] = useState({
     coachType: "fitness",
     format: "chat",
@@ -389,6 +426,15 @@ export function Consultations() {
     [formData.coachType],
   );
 
+  const visibleCoaches = useMemo(() => {
+    const search = coachSearch.trim().toLowerCase();
+    return coachCatalog.filter((coach) => {
+      if (coachAvailability === "available" && !coach.available) return false;
+      if (!search) return true;
+      return coach.name.toLowerCase().includes(search) || coach.specialty.toLowerCase().includes(search);
+    });
+  }, [coachAvailability, coachSearch]);
+
   const handleSubmit = async () => {
     if (isStaffView) return;
     if (!formData.goal.trim()) {
@@ -535,19 +581,106 @@ export function Consultations() {
         </p>
       </div>
 
-      <Tabs
-        defaultValue={
-          isStaffView ? "chats" : filteredRequests.length > 0 ? "chats" : "new"
-        }
-        className="space-y-6"
-      >
+      <Tabs defaultValue={isStaffView ? "chats" : "find"} className="space-y-6">
         <TabsList className={`grid w-full max-w-md ${isStaffView ? "grid-cols-1" : "grid-cols-2"}`}>
-          <TabsTrigger value="chats">My Chats</TabsTrigger>
-          {!isStaffView ? <TabsTrigger value="new">New Request</TabsTrigger> : null}
+          {!isStaffView ? (
+            <TabsTrigger value="find">
+              <Search className="h-4 w-4 mr-2" />
+              Find a Coach
+            </TabsTrigger>
+          ) : null}
+          <TabsTrigger value="chats">
+            <MessageSquare className="h-4 w-4 mr-2" />
+            My Chats
+          </TabsTrigger>
         </TabsList>
 
         {!isStaffView ? (
-          <TabsContent value="new" className="space-y-6">
+          <TabsContent value="find" className="space-y-6">
+            <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+              <CardContent className="pt-6">
+                <div className="flex flex-col md:flex-row gap-4">
+                  <div className="flex-1">
+                    <Input
+                      placeholder="Search coaches by name or specialty..."
+                      className="w-full"
+                      value={coachSearch}
+                      onChange={(e) => setCoachSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Select
+                      value={formData.coachType}
+                      onValueChange={(value) => setFormData((current) => ({ ...current, coachType: value }))}
+                    >
+                      <SelectTrigger className="w-[200px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {coachTypes.map((coach) => (
+                          <SelectItem key={coach.id} value={coach.id}>
+                            {coach.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select value={coachAvailability} onValueChange={(value) => setCoachAvailability(value as any)}>
+                      <SelectTrigger className="w-[180px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Coaches</SelectItem>
+                        <SelectItem value="available">Available Now</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                {nextSuggestedCoach ? <p className="mt-3 text-sm text-slate-500">{nextSuggestedCoach.description}</p> : null}
+              </CardContent>
+            </Card>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {visibleCoaches.map((coach) => (
+                <Card key={coach.id} className="overflow-hidden border-0 bg-white/70 shadow-xl backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:shadow-2xl">
+                  <CardContent className="p-6">
+                    <div className="flex items-start gap-4 mb-4">
+                      <Avatar className="w-16 h-16">
+                        <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(coach.avatarSeed)}`} />
+                        <AvatarFallback className="bg-gradient-to-br from-[#3B82F6] to-[#22D3EE] text-white">
+                          {coach.name.split(" ").map((n) => n[0]).join("")}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <h3 className="font-semibold">{coach.name}</h3>
+                          {coach.available ? <Badge className="bg-[#10B981] text-white text-xs">Available</Badge> : null}
+                        </div>
+                        <p className="text-sm text-[#64748B] mb-2">{coach.specialty}</p>
+                        <div className="flex items-center gap-3 text-sm">
+                          <div className="flex items-center gap-1">
+                            <Star className="h-4 w-4 fill-[#F59E0B] text-[#F59E0B]" />
+                            <span className="font-medium">{coach.rating}</span>
+                            <span className="text-[#64748B]">({coach.reviews})</span>
+                          </div>
+                          <span className="text-[#3B82F6] font-medium">{coach.price}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      className="w-full gradient-primary text-white"
+                      onClick={() => {
+                        setFormData((cur) => ({ ...cur, coachType: coach.id }));
+                        goalInputRef.current?.focus();
+                      }}
+                    >
+                      <MessageSquare className="h-4 w-4 mr-2" />
+                      Start Chat
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
             <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
               <CardHeader>
                 <CardTitle>Request a Consultation</CardTitle>
@@ -588,13 +721,13 @@ export function Consultations() {
                       ))}
                     </SelectContent>
                   </Select>
-                  {nextSuggestedCoach ? <p className="mt-2 text-sm text-slate-500">{nextSuggestedCoach.description}</p> : null}
                 </div>
 
                 <div>
                   <Label htmlFor="consult-goal">Main Goal</Label>
                   <Input
                     id="consult-goal"
+                    ref={goalInputRef}
                     className="mt-1"
                     value={formData.goal}
                     onChange={(e) => setFormData((current) => ({ ...current, goal: e.target.value }))}
