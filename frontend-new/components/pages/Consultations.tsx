@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { addDays, endOfDay, format, isSameDay, startOfDay } from "date-fns";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -60,6 +61,7 @@ const coachCatalog = [
 ] as const;
 
 export function Consultations() {
+  const router = useRouter();
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const goalInputRef = useRef<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -930,7 +932,7 @@ export function Consultations() {
                             <Button
                               type="button"
                               className="gradient-primary text-white"
-                              onClick={() => window.open(videoRoomUrl, "_blank", "noopener,noreferrer")}
+                              onClick={() => router.push(videoRoomUrl)}
                             >
                               Open room
                             </Button>

@@ -37,6 +37,7 @@ export function FloatingCallWidget() {
   if (!activeCall) return null;
 
   const isOnVideoRoom = pathname === "/video-room";
+  if (isOnVideoRoom) return null;
 
   return (
     <div className="fixed bottom-4 right-4 z-[60] w-[320px] max-w-[calc(100vw-2rem)]">

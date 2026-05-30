@@ -160,6 +160,7 @@ export function AICamera() {
     prev: { t: number; lm: any[] } | null;
     next: { t: number; lm: any[] } | null;
   }>({ prev: null, next: null });
+  const lastPoseAtRef = useRef<number>(0);
   const skeletonRafRef = useRef<number | null>(null);
   const lastUiFlushAtRef = useRef<number>(0);
   const uiFlushRafRef = useRef<number | null>(null);
@@ -599,7 +600,9 @@ export function AICamera() {
     const profile = EXERCISE_FRAMING[selectedExercise as keyof typeof EXERCISE_FRAMING] ?? EXERCISE_FRAMING.squat;
     const requiredIdxs: number[] = (profile as any).requiredLandmarks ?? [11, 12, 23, 24, 25, 26];
 
-    const visibilityThreshold = 0.5;
+    // Be more permissive during calibration; strict thresholds make it impossible
+    // to pass when the user is far from the camera or lighting is uneven.
+    const visibilityThreshold = isCalibrating ? 0.25 : 0.35;
     const requiredPoints = requiredIdxs
       .map((idx) => landmarks[idx])
       .filter(Boolean);
@@ -653,7 +656,7 @@ export function AICamera() {
     }
 
     return "👍 Good position";
-  }, [selectedExercise]);
+  }, [isCalibrating, selectedExercise]);
 
   // Draw skeleton on overlay canvas
   const drawSkeleton = useCallback((landmarks: any[]) => {
@@ -1169,6 +1172,7 @@ export function AICamera() {
 
       if (analysis.landmarks) {
         const smoothed = smoothLandmarks(analysis.landmarks);
+        lastPoseAtRef.current = Date.now();
         const t = typeof performance !== "undefined" ? performance.now() : Date.now();
         const frames = skeletonFramesRef.current;
         if (!frames.next) {
@@ -1222,7 +1226,7 @@ export function AICamera() {
           });
         }
       } else if (sessionPurposeRef.current === "calibration") {
-        setCalibrationWindowScore((prev) => Math.max(0, prev - 2));
+        setCalibrationWindowScore((prev) => Math.max(0, prev - 1));
       }
 
       if (sessionPurposeRef.current === "analysis") {
@@ -1298,8 +1302,14 @@ export function AICamera() {
       });
     } else if (lastMessage.type === "error") {
       if (sessionPurposeRef.current === "calibration" && lastMessage.code === "POSE_NOT_DETECTED") {
+        // Ignore transient "not detected" errors if we recently received landmarks,
+        // otherwise calibration score gets reset even though the pose is visible.
+        const lastPoseAt = lastPoseAtRef.current;
+        if (lastPoseAt > 0 && Date.now() - lastPoseAt < 900) {
+          return;
+        }
         setBodyPositionFeedback("⚠️ Adjust camera - Can't detect required body points yet");
-        setCalibrationWindowScore((prev) => Math.max(0, prev - 3));
+        setCalibrationWindowScore((prev) => Math.max(0, prev - 1));
       } else {
         toast.error(`${lastMessage.code}: ${lastMessage.message}`);
       }

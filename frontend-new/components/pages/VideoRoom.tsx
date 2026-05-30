@@ -28,6 +28,8 @@ export function VideoRoom() {
     if (!activeCall || activeCall.consultationId !== consultationId) {
       void startCall(consultationId);
     }
+    // When user is on the main call page, widget should not be minimized.
+    setMinimized(false);
     // Intentionally no cleanup on unmount: call persists across navigation (Meet-style).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consultationId]);
@@ -111,4 +113,3 @@ export function VideoRoom() {
     </div>
   );
 }
-
