@@ -33,6 +33,9 @@ const EXERCISE_FRAMING = {
     label: "Side view. Keep shoulders, hips, and knees visible in the frame.",
     requiredFacing: "side",
     requiredLandmarks: [11, 12, 23, 24, 25, 26],
+    // Side view often occludes one side; require at least one landmark per joint group.
+    requiredLandmarkGroups: [[11, 12], [23, 24], [25, 26]],
+    requiredGroupCount: 3,
     minHeight: 0.28,
     maxHeight: 0.86,
     minWidth: 0.16,
@@ -45,6 +48,8 @@ const EXERCISE_FRAMING = {
     label: "Side view. Keep shoulders, hips, and knees visible, with space for the step.",
     requiredFacing: "side",
     requiredLandmarks: [11, 12, 23, 24, 25, 26],
+    requiredLandmarkGroups: [[11, 12], [23, 24], [25, 26]],
+    requiredGroupCount: 3,
     minHeight: 0.26,
     maxHeight: 0.86,
     minWidth: 0.2,
@@ -57,6 +62,8 @@ const EXERCISE_FRAMING = {
     label: "Side view. Keep shoulders, hips, and knees visible, plus the bar path area.",
     requiredFacing: "side",
     requiredLandmarks: [11, 12, 23, 24, 25, 26],
+    requiredLandmarkGroups: [[11, 12], [23, 24], [25, 26]],
+    requiredGroupCount: 3,
     minHeight: 0.28,
     maxHeight: 0.88,
     minWidth: 0.16,
@@ -69,6 +76,8 @@ const EXERCISE_FRAMING = {
     label: "Side view. Keep shoulders and hips visible; try to fit most of your body horizontally.",
     requiredFacing: "side",
     requiredLandmarks: [11, 12, 23, 24, 25, 26],
+    requiredLandmarkGroups: [[11, 12], [23, 24]],
+    requiredGroupCount: 2,
     minHeight: 0.18,
     maxHeight: 0.45,
     minWidth: 0.55,
@@ -81,6 +90,8 @@ const EXERCISE_FRAMING = {
     label: "Side view. Keep shoulders and hips visible in a low wide frame.",
     requiredFacing: "side",
     requiredLandmarks: [11, 12, 23, 24],
+    requiredLandmarkGroups: [[11, 12], [23, 24]],
+    requiredGroupCount: 2,
     minHeight: 0.16,
     maxHeight: 0.4,
     minWidth: 0.58,
@@ -599,17 +610,34 @@ export function AICamera() {
 
     const profile = EXERCISE_FRAMING[selectedExercise as keyof typeof EXERCISE_FRAMING] ?? EXERCISE_FRAMING.squat;
     const requiredIdxs: number[] = (profile as any).requiredLandmarks ?? [11, 12, 23, 24, 25, 26];
+    const requiredGroups: number[][] | undefined = (profile as any).requiredLandmarkGroups;
+    const requiredGroupCount: number | undefined = (profile as any).requiredGroupCount;
 
     // Be more permissive during calibration; strict thresholds make it impossible
     // to pass when the user is far from the camera or lighting is uneven.
     const visibilityThreshold = isCalibrating ? 0.25 : 0.35;
-    const requiredPoints = requiredIdxs
-      .map((idx) => landmarks[idx])
-      .filter(Boolean);
+    const requiredPoints = requiredIdxs.map((idx) => landmarks[idx]).filter(Boolean);
     const visibleRequired = requiredPoints.filter((p: any) => p.visibility > visibilityThreshold);
-    const requiredMinVisible = Math.max(2, Math.ceil(requiredIdxs.length * 0.6));
-    if (visibleRequired.length < requiredMinVisible) {
-      return "⚠️ Adjust camera - Keep the highlighted joints inside the cyan box";
+
+    // Calibration should not require both left+right joints to be visible in a strict side view.
+    // Instead, require at least one landmark per joint group (e.g., shoulder OR shoulder).
+    if (requiredGroups && requiredGroups.length > 0 && requiredGroupCount) {
+      const visibleGroupCount = requiredGroups.reduce((count, group) => {
+        const groupVisible = group.some((idx) => {
+          const lm = landmarks[idx];
+          return lm && lm.visibility > visibilityThreshold;
+        });
+        return count + (groupVisible ? 1 : 0);
+      }, 0);
+
+      if (visibleGroupCount < requiredGroupCount) {
+        return "⚠️ Adjust camera - Keep shoulders, hips, and knees visible in the frame";
+      }
+    } else {
+      const requiredMinVisible = Math.max(2, Math.ceil(requiredIdxs.length * 0.6));
+      if (visibleRequired.length < requiredMinVisible) {
+        return "⚠️ Adjust camera - Keep the highlighted joints inside the cyan box";
+      }
     }
 
     const bodyLandmarks = landmarks
@@ -1198,18 +1226,22 @@ export function AICamera() {
           adaptive,
         };
 
-        const frameReady =
-          (positionFeedback === "✅ Perfect position!" || positionFeedback === "👍 Good position") &&
-          isFacingValid(resolvedFacing);
+        const bodyReady =
+          positionFeedback === "✅ Perfect position!" || positionFeedback === "👍 Good position";
 
         if (sessionPurposeRef.current === "calibration") {
           setCalibrationWindowScore((previous) => {
             // Keep a rolling score so a single bad frame doesn't reset everything.
+            // During calibration we also avoid hard penalties for brief facing/keypoint uncertainty,
+            // otherwise the score "twitches" and feels like it's stuck.
+            // For squat-style side setups, facing can be unstable while the user positions themselves.
+            // Calibration should focus on framing only, so we ignore facing for scoring.
+            const delta = bodyReady ? 1 : -1;
             const next = Math.max(
               0,
               Math.min(
                 CALIBRATION_WINDOW_FRAMES,
-                previous + (frameReady ? 1 : -2),
+                previous + delta,
               ),
             );
 
@@ -1305,7 +1337,8 @@ export function AICamera() {
         // Ignore transient "not detected" errors if we recently received landmarks,
         // otherwise calibration score gets reset even though the pose is visible.
         const lastPoseAt = lastPoseAtRef.current;
-        if (lastPoseAt > 0 && Date.now() - lastPoseAt < 900) {
+        // Mobile cameras / WS jitter can cause brief detector dropouts; be forgiving.
+        if (lastPoseAt > 0 && Date.now() - lastPoseAt < 2500) {
           return;
         }
         setBodyPositionFeedback("⚠️ Adjust camera - Can't detect required body points yet");
