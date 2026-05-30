@@ -202,6 +202,7 @@ export function AICamera() {
   // Camera layout is auto-detected from video metadata; no manual mode.
   const [calibrationPassed, setCalibrationPassed] = useState(false);
   const [calibrationWindowScore, setCalibrationWindowScore] = useState(0);
+  const lastCalibrationUiAtRef = useRef(0);
   const [currentFacing, setCurrentFacing] = useState<string>("unknown");
   const [facingFeedback, setFacingFeedback] = useState<string>("");
   const [adaptiveAdjustments, setAdaptiveAdjustments] = useState<AdaptiveAdjustment[]>([]);
@@ -671,24 +672,32 @@ export function AICamera() {
 
     const leftMargin = profile.guide.x;
     const rightMargin = profile.guide.x + profile.guide.width;
+    const marginBuffer = isCalibrating ? 0.03 : 0.0;
 
-    if (minX < leftMargin || maxX > rightMargin) {
+    if (minX < leftMargin - marginBuffer || maxX > rightMargin + marginBuffer) {
       return "↔️ Adjust camera - Move so the highlighted joints stay inside the cyan box";
     }
 
-    if (bodyHeightRatio > profile.maxHeight || bodyWidthRatio > profile.maxWidth) {
+    // During calibration, allow a wider range so users can "get started" quickly.
+    // Analysis stays stricter to keep feedback reliable.
+    const minHeight = isCalibrating ? profile.minHeight * 0.85 : profile.minHeight;
+    const maxHeight = isCalibrating ? Math.min(0.98, profile.maxHeight * 1.05) : profile.maxHeight;
+    const minWidth = isCalibrating ? profile.minWidth * 0.85 : profile.minWidth;
+    const maxWidth = isCalibrating ? Math.min(0.98, profile.maxWidth * 1.05) : profile.maxWidth;
+
+    if (bodyHeightRatio > maxHeight || bodyWidthRatio > maxWidth) {
       return "⬅️ Step back - Too close";
     }
 
-    if (bodyHeightRatio < profile.minHeight || bodyWidthRatio < profile.minWidth) {
+    if (bodyHeightRatio < minHeight || bodyWidthRatio < minWidth) {
       return "➡️ Step closer - Too far";
     }
 
     if (
-      bodyHeightRatio >= profile.minHeight + 0.05 &&
-      bodyHeightRatio <= profile.maxHeight - 0.08 &&
-      bodyWidthRatio >= profile.minWidth + 0.03 &&
-      bodyWidthRatio <= profile.maxWidth - 0.05
+      bodyHeightRatio >= minHeight + 0.05 &&
+      bodyHeightRatio <= maxHeight - 0.08 &&
+      bodyWidthRatio >= minWidth + 0.03 &&
+      bodyWidthRatio <= maxWidth - 0.05
     ) {
       return "✅ Perfect position!";
     }
@@ -1221,8 +1230,8 @@ export function AICamera() {
           frames.next = { t, lm: smoothed };
         }
 
-        const positionFeedback = analyzeBodyPosition(smoothed);
-        const adaptive = buildAdaptiveAdjustments(resolvedQuality, resolvedFeedback, positionFeedback);
+      const positionFeedback = analyzeBodyPosition(smoothed);
+      const adaptive = buildAdaptiveAdjustments(resolvedQuality, resolvedFeedback, positionFeedback);
 
         // Throttle heavy React state updates (and re-renders) to keep camera preview smooth.
         pendingUiRef.current = {
@@ -1240,6 +1249,15 @@ export function AICamera() {
           positionFeedback === "✅ Perfect position!" || positionFeedback === "👍 Good position";
 
         if (sessionPurposeRef.current === "calibration") {
+          // Update lightweight UI during calibration so the user can see *why* it isn't passing.
+          const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+          if (now - lastCalibrationUiAtRef.current > 150) {
+            lastCalibrationUiAtRef.current = now;
+            setBodyPositionFeedback(positionFeedback);
+            setCurrentFacing(resolvedFacing);
+            setFacingFeedback(facingFeedbackText);
+          }
+
           setCalibrationWindowScore((previous) => {
             // Keep a rolling score so a single bad frame doesn't reset everything.
             // During calibration we also avoid hard penalties for brief facing/keypoint uncertainty,

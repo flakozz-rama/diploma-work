@@ -42,6 +42,12 @@ services:
     container_name: aigympro-backend
     restart: unless-stopped
     environment:
+      # Required because application-prod.yml uses these placeholders for datasource + flyway.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ai_gym_pro
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ai_gym_pro
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
