@@ -97,10 +97,15 @@ public class NutritionService {
         plan.setActivityLevel(request.activityLevel().trim().toLowerCase());
         plan.setGoal(request.goal().trim().toLowerCase());
 
-        int calories = calculateCalories(request);
-        int protein = Math.round((calories * 0.30f) / 4f);
-        int fats = Math.round((calories * 0.25f) / 9f);
-        int carbs = Math.round((calories * 0.45f) / 4f);
+        int calories = NutritionCalculator.calculateCalories(request);
+        NutritionCalculator.Macros macros = NutritionCalculator.calculateMacros(
+            calories,
+            request.weightKg().doubleValue(),
+            request.goal()
+        );
+        int protein = macros.proteinGrams();
+        int fats = macros.fatsGrams();
+        int carbs = macros.carbsGrams();
 
         plan.setCalories(calories);
         plan.setProtein(protein);
@@ -210,34 +215,7 @@ public class NutritionService {
         profileRepository.save(profile);
     }
 
-    private int calculateCalories(CalculateNutritionPlanRequest request) {
-        double weight = request.weightKg().doubleValue();
-        double height = request.heightCm();
-        double age = request.age();
-
-        double bmr = "male".equalsIgnoreCase(request.gender())
-            ? 10 * weight + 6.25 * height - 5 * age + 5
-            : 10 * weight + 6.25 * height - 5 * age - 161;
-
-        double multiplier = switch (request.activityLevel().trim().toLowerCase()) {
-            case "sedentary" -> 1.2;
-            case "light" -> 1.375;
-            case "moderate" -> 1.55;
-            case "active" -> 1.725;
-            case "very-active" -> 1.9;
-            default -> 1.2;
-        };
-
-        double tdee = bmr * multiplier;
-        switch (request.goal().trim().toLowerCase()) {
-            case "cut" -> tdee *= 0.85;
-            case "bulk" -> tdee *= 1.10;
-            default -> {
-            }
-        }
-
-        return (int) Math.round(tdee);
-    }
+    // Calculation logic lives in NutritionCalculator.
 
     private NutritionPlanResponse toResponse(NutritionPlanEntity plan) {
         return new NutritionPlanResponse(

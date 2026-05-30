@@ -98,7 +98,6 @@ type CameraWorkflowState = "idle" | "preview" | "calibrating" | "analyzing";
 type SessionPurpose = "none" | "calibration" | "analysis";
 type WorkoutFinishMode = "keep" | "cancel" | "complete";
 
-const DEFAULT_SKELETON_RENDER_FPS = 30;
 const LANDMARK_VISIBILITY_MIN = 0.35;
 
 // MediaPipe pose connections (body only, skip face 0-10)
@@ -157,6 +156,11 @@ export function AICamera() {
   const connectionActiveRef = useRef(false);
   const smoothedLandmarksRef = useRef<any[] | null>(null);
   const lastSkeletonDrawAtRef = useRef<number>(0);
+  const skeletonFramesRef = useRef<{
+    prev: { t: number; lm: any[] } | null;
+    next: { t: number; lm: any[] } | null;
+  }>({ prev: null, next: null });
+  const skeletonRafRef = useRef<number | null>(null);
   const lastUiFlushAtRef = useRef<number>(0);
   const uiFlushRafRef = useRef<number | null>(null);
   const pendingUiRef = useRef<{
@@ -193,6 +197,43 @@ export function AICamera() {
   const [exerciseRecommendations, setExerciseRecommendations] = useState<Record<string, ExerciseRecommendationResponse>>({});
   const [useAiTarget, setUseAiTarget] = useState(true);
   const [aiTargetReps, setAiTargetReps] = useState<number | null>(null);
+
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+  const interpolateLandmarks = useCallback((a: any[], b: any[], t: number) => {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length === 0 || b.length === 0) return a || b;
+    const len = Math.max(a.length, b.length);
+    const out = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const p = a[i];
+      const q = b[i];
+      if (!p && !q) {
+        out[i] = null;
+        continue;
+      }
+      if (!p) {
+        out[i] = q;
+        continue;
+      }
+      if (!q) {
+        out[i] = p;
+        continue;
+      }
+      const px = typeof p.x === "number" ? p.x : 0;
+      const py = typeof p.y === "number" ? p.y : 0;
+      const qx = typeof q.x === "number" ? q.x : px;
+      const qy = typeof q.y === "number" ? q.y : py;
+      const pv = typeof p.visibility === "number" ? p.visibility : 1;
+      const qv = typeof q.visibility === "number" ? q.visibility : pv;
+      out[i] = {
+        ...q,
+        x: lerp(px, qx, t),
+        y: lerp(py, qy, t),
+        visibility: lerp(pv, qv, t),
+      };
+    }
+    return out;
+  }, []);
 
   const drawGuide = useCallback(() => {
     const canvas = guideCanvasRef.current;
@@ -676,6 +717,50 @@ export function AICamera() {
     }
   }, [drawGuide, selectedExercise]);
 
+  useEffect(() => {
+    // Drive skeleton rendering from a continuous animation loop, so it stays smooth
+    // even if WS messages arrive at a lower FPS.
+    if (!isStreaming) return;
+
+    const targetFps = 60;
+    const minInterval = 1000 / targetFps;
+    // Small delay lets us interpolate between frames for smoother motion even
+    // when WS delivers pose at a lower/uneven FPS.
+    const renderDelayMs = isMobileDevice() ? 90 : 80;
+
+    const tick = () => {
+      skeletonRafRef.current = requestAnimationFrame(tick);
+      const frames = skeletonFramesRef.current;
+      const prev = frames.prev;
+      const next = frames.next;
+      if (!prev && !next) return;
+
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - lastSkeletonDrawAtRef.current < minInterval) return;
+      lastSkeletonDrawAtRef.current = now;
+
+      const targetTime = now - renderDelayMs;
+      if (!prev || !next) {
+        drawSkeleton((next || prev)!.lm);
+        return;
+      }
+
+      // If we've moved past `next`, keep drawing `next` until a newer frame arrives.
+      const denom = next.t - prev.t;
+      const alpha = denom > 0 ? Math.max(0, Math.min(1, (targetTime - prev.t) / denom)) : 1;
+      const interpolated = interpolateLandmarks(prev.lm, next.lm, alpha);
+      drawSkeleton(interpolated);
+    };
+
+    skeletonRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (skeletonRafRef.current != null) {
+        cancelAnimationFrame(skeletonRafRef.current);
+        skeletonRafRef.current = null;
+      }
+    };
+  }, [drawSkeleton, interpolateLandmarks, isStreaming]);
+
   // Get current exercise from workout plan
   const getCurrentExercise = useCallback((): WorkoutExerciseDto | null => {
     if (!workoutPlan || !workoutPlan.exercises) return null;
@@ -1083,14 +1168,15 @@ export function AICamera() {
       const facingFeedbackText = getFacingFeedback(resolvedFacing);
 
       if (analysis.landmarks) {
-        const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-        const skeletonFps = isMobileDevice() ? 24 : DEFAULT_SKELETON_RENDER_FPS;
-        const minInterval = 1000 / skeletonFps;
         const smoothed = smoothLandmarks(analysis.landmarks);
-
-        if (now - lastSkeletonDrawAtRef.current >= minInterval) {
-          lastSkeletonDrawAtRef.current = now;
-          drawSkeleton(smoothed);
+        const t = typeof performance !== "undefined" ? performance.now() : Date.now();
+        const frames = skeletonFramesRef.current;
+        if (!frames.next) {
+          frames.prev = { t, lm: smoothed };
+          frames.next = { t, lm: smoothed };
+        } else {
+          frames.prev = frames.next;
+          frames.next = { t, lm: smoothed };
         }
 
         const positionFeedback = analyzeBodyPosition(smoothed);
@@ -1283,6 +1369,8 @@ export function AICamera() {
         cancelAnimationFrame(uiFlushRafRef.current);
         uiFlushRafRef.current = null;
       }
+      skeletonFramesRef.current.prev = null;
+      skeletonFramesRef.current.next = null;
       stopFrameCapture();
       stopCamera();
       disconnect();
