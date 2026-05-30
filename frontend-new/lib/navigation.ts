@@ -9,6 +9,7 @@ import {
   Users,
   Utensils,
   Video,
+  Camera,
 } from "lucide-react";
 
 export type NavigateEventDetail = {
@@ -54,6 +55,7 @@ export function getNavItems(user: UserInfo | null): NavItem[] {
   const items: NavItem[] = [
     { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { id: "workouts", label: "Workouts", href: "/workouts", icon: ClipboardList },
+    { id: "ai-camera", label: "AI Camera", href: "/ai-camera", icon: Camera },
     { id: "progress", label: "Progress", href: "/progress", icon: BarChart3 },
     { id: "nutrition", label: "Nutrition", href: "/nutrition", icon: Utensils },
     { id: "consultations", label: "Consultations", href: "/consultations", icon: Video },

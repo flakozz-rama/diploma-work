@@ -101,6 +101,26 @@ type WorkoutFinishMode = "keep" | "cancel" | "complete";
 const DEFAULT_SKELETON_RENDER_FPS = 30;
 const LANDMARK_VISIBILITY_MIN = 0.35;
 
+// MediaPipe pose connections (body only, skip face 0-10)
+const POSE_CONNECTIONS: Array<[number, number]> = [
+  [11, 12],
+  [12, 14],
+  [14, 16],
+  [11, 13],
+  [13, 15],
+  [11, 23],
+  [12, 24],
+  [23, 24],
+  [24, 26],
+  [26, 28],
+  [28, 30],
+  [28, 32],
+  [23, 25],
+  [25, 27],
+  [27, 29],
+  [27, 31],
+];
+
 type AdaptiveAdjustment = {
   category: string;
   title: string;
@@ -122,6 +142,10 @@ export function AICamera() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
+  const guideCanvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const guideCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const guideDirtyRef = useRef(true);
   const streamRef = useRef<MediaStream | null>(null);
   const videoContainerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -133,6 +157,18 @@ export function AICamera() {
   const connectionActiveRef = useRef(false);
   const smoothedLandmarksRef = useRef<any[] | null>(null);
   const lastSkeletonDrawAtRef = useRef<number>(0);
+  const lastUiFlushAtRef = useRef<number>(0);
+  const uiFlushRafRef = useRef<number | null>(null);
+  const pendingUiRef = useRef<{
+    repCount: number;
+    phase: string;
+    feedback: string[];
+    quality: number;
+    facing: string;
+    facingFeedback: string;
+    bodyPositionFeedback: string;
+    adaptive: AdaptiveAdjustment[];
+  } | null>(null);
 
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedExercise, setSelectedExercise] = useState<string>("squat");
@@ -158,15 +194,64 @@ export function AICamera() {
   const [useAiTarget, setUseAiTarget] = useState(true);
   const [aiTargetReps, setAiTargetReps] = useState<number | null>(null);
 
-  const syncOverlayCanvasToVideo = useCallback(() => {
+  const drawGuide = useCallback(() => {
+    const canvas = guideCanvasRef.current;
     const video = videoRef.current;
-    const canvas = overlayCanvasRef.current;
-    if (!video || !canvas) return;
+    if (!canvas || !video) return;
+
+    const ctx = guideCtxRef.current ?? canvas.getContext("2d");
+    if (!ctx) return;
+    guideCtxRef.current = ctx;
+
     const w = video.videoWidth || 0;
     const h = video.videoHeight || 0;
     if (w <= 0 || h <= 0) return;
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    const profile = EXERCISE_FRAMING[selectedExercise as keyof typeof EXERCISE_FRAMING] ?? EXERCISE_FRAMING.squat;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#00FFFF";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 5]);
+    ctx.strokeRect(
+      canvas.width * profile.guide.x,
+      canvas.height * profile.guide.y,
+      canvas.width * profile.guide.width,
+      canvas.height * profile.guide.height,
+    );
+    ctx.setLineDash([]);
+  }, [selectedExercise]);
+
+  const syncOverlayCanvasToVideo = useCallback(() => {
+    const video = videoRef.current;
+    const overlay = overlayCanvasRef.current;
+    const guide = guideCanvasRef.current;
+    if (!video || !overlay || !guide) return;
+    const w = video.videoWidth || 0;
+    const h = video.videoHeight || 0;
+    if (w <= 0 || h <= 0) return;
+    let resized = false;
+    if (overlay.width !== w) {
+      overlay.width = w;
+      resized = true;
+    }
+    if (overlay.height !== h) {
+      overlay.height = h;
+      resized = true;
+    }
+    if (guide.width !== w) {
+      guide.width = w;
+      resized = true;
+    }
+    if (guide.height !== h) {
+      guide.height = h;
+      resized = true;
+    }
+    if (resized) guideDirtyRef.current = true;
   }, []);
 
   useEffect(() => {
@@ -176,6 +261,11 @@ export function AICamera() {
     video.addEventListener("loadedmetadata", onLoadedMetadata);
     return () => video.removeEventListener("loadedmetadata", onLoadedMetadata);
   }, [syncOverlayCanvasToVideo]);
+
+  useEffect(() => {
+    guideDirtyRef.current = true;
+    drawGuide();
+  }, [drawGuide]);
 
   const smoothLandmarks = useCallback((landmarks: any[]) => {
     if (!Array.isArray(landmarks) || landmarks.length === 0) return landmarks;
@@ -527,13 +617,13 @@ export function AICamera() {
   // Draw skeleton on overlay canvas
   const drawSkeleton = useCallback((landmarks: any[]) => {
     const canvas = overlayCanvasRef.current;
+    const guideCanvas = guideCanvasRef.current;
     const video = videoRef.current;
-    if (!canvas || !video || !landmarks || landmarks.length === 0) return;
+    if (!canvas || !guideCanvas || !video || !landmarks || landmarks.length === 0) return;
 
-    const profile = EXERCISE_FRAMING[selectedExercise as keyof typeof EXERCISE_FRAMING] ?? EXERCISE_FRAMING.squat;
-
-    const ctx = canvas.getContext("2d");
+    const ctx = overlayCtxRef.current ?? canvas.getContext("2d");
     if (!ctx) return;
+    overlayCtxRef.current = ctx;
 
     // Match canvas size to video only when needed (resizing every frame is expensive).
     const w = video.videoWidth || 0;
@@ -542,6 +632,9 @@ export function AICamera() {
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
+      if (guideCanvas.width !== w) guideCanvas.width = w;
+      if (guideCanvas.height !== h) guideCanvas.height = h;
+      guideDirtyRef.current = true;
     }
 
     // Clear canvas
@@ -550,60 +643,38 @@ export function AICamera() {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    // MediaPipe pose connections (BODY ONLY - exclude face landmarks 0-10)
-    const connections = [
-      // Shoulders
-      [11, 12],
-      // Right arm
-      [12, 14], [14, 16],
-      // Left arm
-      [11, 13], [13, 15],
-      // Torso
-      [11, 23], [12, 24], [23, 24],
-      // Right leg
-      [24, 26], [26, 28], [28, 30], [28, 32],
-      // Left leg
-      [23, 25], [25, 27], [27, 29], [27, 31]
-    ];
-
     // Draw connections (green lines)
     ctx.strokeStyle = "#00FF00";
-    ctx.lineWidth = 3;
-    connections.forEach(([i, j]) => {
+    ctx.lineWidth = isMobileDevice() ? 2 : 3;
+    ctx.beginPath();
+    for (const [i, j] of POSE_CONNECTIONS) {
       const lm1 = landmarks[i];
       const lm2 = landmarks[j];
       if (lm1 && lm2 && lm1.visibility > LANDMARK_VISIBILITY_MIN && lm2.visibility > LANDMARK_VISIBILITY_MIN) {
-        ctx.beginPath();
         ctx.moveTo(lm1.x * canvas.width, lm1.y * canvas.height);
         ctx.lineTo(lm2.x * canvas.width, lm2.y * canvas.height);
-        ctx.stroke();
       }
-    });
+    }
+    ctx.stroke();
 
     // Draw landmarks (red dots) - BODY ONLY (skip face 0-10)
     ctx.fillStyle = "#FF0000";
+    ctx.beginPath();
+    const radius = isMobileDevice() ? 4 : 5;
     for (let i = 11; i < landmarks.length; i++) {
       const lm = landmarks[i];
       if (lm && lm.visibility > LANDMARK_VISIBILITY_MIN) {
-        ctx.beginPath();
-        ctx.arc(lm.x * canvas.width, lm.y * canvas.height, 5, 0, 2 * Math.PI);
-        ctx.fill();
+        ctx.moveTo(lm.x * canvas.width + radius, lm.y * canvas.height);
+        ctx.arc(lm.x * canvas.width, lm.y * canvas.height, radius, 0, 2 * Math.PI);
       }
     }
+    ctx.fill();
 
-    // Draw guide frame (recommended body position)
-    ctx.strokeStyle = "#00FFFF"; // Cyan
-    ctx.lineWidth = 2;
-    ctx.setLineDash([10, 5]);
-
-    ctx.strokeRect(
-      canvas.width * profile.guide.x,
-      canvas.height * profile.guide.y,
-      canvas.width * profile.guide.width,
-      canvas.height * profile.guide.height
-    );
-    ctx.setLineDash([]);
-  }, [selectedExercise]);
+    if (guideDirtyRef.current) {
+      guideDirtyRef.current = false;
+      drawGuide();
+    }
+  }, [drawGuide, selectedExercise]);
 
   // Get current exercise from workout plan
   const getCurrentExercise = useCallback((): WorkoutExerciseDto | null => {
@@ -1009,8 +1080,7 @@ export function AICamera() {
           : 0;
       const resolvedFacing = analysis.facing ?? "unknown";
 
-      setCurrentFacing(resolvedFacing);
-      setFacingFeedback(getFacingFeedback(resolvedFacing));
+      const facingFeedbackText = getFacingFeedback(resolvedFacing);
 
       if (analysis.landmarks) {
         const now = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -1024,7 +1094,19 @@ export function AICamera() {
         }
 
         const positionFeedback = analyzeBodyPosition(smoothed);
-        setBodyPositionFeedback(positionFeedback);
+        const adaptive = buildAdaptiveAdjustments(resolvedQuality, resolvedFeedback, positionFeedback);
+
+        // Throttle heavy React state updates (and re-renders) to keep camera preview smooth.
+        pendingUiRef.current = {
+          repCount: newRepCount,
+          phase: resolvedPhase,
+          feedback: resolvedFeedback,
+          quality: resolvedQuality,
+          facing: resolvedFacing,
+          facingFeedback: facingFeedbackText,
+          bodyPositionFeedback: positionFeedback,
+          adaptive,
+        };
 
         const frameReady =
           (positionFeedback === "✅ Perfect position!" || positionFeedback === "👍 Good position") &&
@@ -1058,17 +1140,32 @@ export function AICamera() {
       }
 
       if (sessionPurposeRef.current === "analysis") {
-        setRepCount(newRepCount);
-        setCurrentPhase(resolvedPhase);
-        setFormFeedback(resolvedFeedback);
-        setQualityScore(resolvedQuality);
-        setAdaptiveAdjustments(
-          buildAdaptiveAdjustments(
-            resolvedQuality,
-            resolvedFeedback,
-            analysis.landmarks ? analyzeBodyPosition(analysis.landmarks) : bodyPositionFeedback,
-          )
-        );
+        const flushUi = () => {
+          uiFlushRafRef.current = null;
+          const payload = pendingUiRef.current;
+          if (!payload) return;
+          const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+          const uiFps = isMobileDevice() ? 12 : 15;
+          const minInterval = 1000 / uiFps;
+          if (now - lastUiFlushAtRef.current < minInterval) {
+            uiFlushRafRef.current = requestAnimationFrame(flushUi);
+            return;
+          }
+          lastUiFlushAtRef.current = now;
+
+          setRepCount(payload.repCount);
+          setCurrentPhase(payload.phase);
+          setFormFeedback(payload.feedback);
+          setQualityScore(payload.quality);
+          setCurrentFacing(payload.facing);
+          setFacingFeedback(payload.facingFeedback);
+          setBodyPositionFeedback(payload.bodyPositionFeedback);
+          setAdaptiveAdjustments(payload.adaptive);
+        };
+
+        if (uiFlushRafRef.current == null && typeof window !== "undefined") {
+          uiFlushRafRef.current = requestAnimationFrame(flushUi);
+        }
 
         const currentExercise = getCurrentExercise();
         const targetReps = getTargetReps();
@@ -1132,7 +1229,22 @@ export function AICamera() {
         avgRoundTripMsRef.current = prev * 0.85 + rtt * 0.15;
       }
     }
-  }, [lastMessage, drawSkeleton, analyzeBodyPosition, smoothLandmarks, workoutSession, getCurrentExercise, currentSetNumber, completedSets, completeCurrentSet, getFacingFeedback, isFacingValid, teardownSession, buildAdaptiveAdjustments, bodyPositionFeedback, selectedExercise]);
+  }, [
+    lastMessage,
+    analyzeBodyPosition,
+    buildAdaptiveAdjustments,
+    completeCurrentSet,
+    completedSets,
+    currentSetNumber,
+    drawSkeleton,
+    getCurrentExercise,
+    getFacingFeedback,
+    getTargetReps,
+    isFacingValid,
+    smoothLandmarks,
+    teardownSession,
+    workoutSession,
+  ]);
 
   // Fullscreen toggle
   const toggleFullscreen = async () => {
@@ -1167,6 +1279,10 @@ export function AICamera() {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      if (uiFlushRafRef.current != null) {
+        cancelAnimationFrame(uiFlushRafRef.current);
+        uiFlushRafRef.current = null;
+      }
       stopFrameCapture();
       stopCamera();
       disconnect();
@@ -1214,6 +1330,12 @@ export function AICamera() {
               <canvas
                 ref={canvasRef}
                 className="hidden"
+              />
+              {/* Static guide overlay */}
+              <canvas
+                ref={guideCanvasRef}
+                className="absolute top-0 left-0 w-full h-full object-contain pointer-events-none"
+                style={{ transform: "scaleX(-1)" }}
               />
               {/* Overlay canvas for skeleton */}
               <canvas
