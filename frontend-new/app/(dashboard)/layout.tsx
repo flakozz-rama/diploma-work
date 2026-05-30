@@ -4,11 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { SidebarProvider, useSidebar } from "@/contexts/SidebarContext";
-import { CallProvider } from "@/contexts/CallContext";
 import { Header } from "@/components/Header";
 import { Sidebar } from "@/components/Sidebar";
 import { MobileNav } from "@/components/MobileNav";
-import { FloatingCallWidget } from "@/components/calls/FloatingCallWidget";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
 
@@ -106,7 +104,6 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
         {isMobile && <MobileNav />}
       </div>
 
-      <FloatingCallWidget />
     </div>
   );
 }
@@ -118,9 +115,7 @@ export default function DashboardLayout({
 }) {
   return (
     <SidebarProvider>
-      <CallProvider>
-        <DashboardContent>{children}</DashboardContent>
-      </CallProvider>
+      <DashboardContent>{children}</DashboardContent>
     </SidebarProvider>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useEffect, useState, useCallback } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -98,6 +98,9 @@ type CameraWorkflowState = "idle" | "preview" | "calibrating" | "analyzing";
 type SessionPurpose = "none" | "calibration" | "analysis";
 type WorkoutFinishMode = "keep" | "cancel" | "complete";
 
+const DEFAULT_SKELETON_RENDER_FPS = 30;
+const LANDMARK_VISIBILITY_MIN = 0.35;
+
 type AdaptiveAdjustment = {
   category: string;
   title: string;
@@ -114,6 +117,7 @@ const FALLBACK_VARIATIONS: Record<string, string> = {
 };
 
 export function AICamera() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -127,6 +131,8 @@ export function AICamera() {
   const sessionPurposeRef = useRef<SessionPurpose>("none");
   const suppressDisconnectToastRef = useRef(false);
   const connectionActiveRef = useRef(false);
+  const smoothedLandmarksRef = useRef<any[] | null>(null);
+  const lastSkeletonDrawAtRef = useRef<number>(0);
 
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedExercise, setSelectedExercise] = useState<string>("squat");
@@ -136,8 +142,8 @@ export function AICamera() {
   const [qualityScore, setQualityScore] = useState<number>(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [bodyPositionFeedback, setBodyPositionFeedback] = useState<string>("");
-  // Capture is gated by WS round-trips (pendingFrameRef), so a higher target helps reduce perceived latency.
-  const targetFPS = 60;
+  // Capture is gated by WS round-trips (pendingFrameRef); keep a sane ceiling to avoid CPU spikes.
+  const targetFPS = isMobileDevice() ? 24 : 30;
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoAspectRatio, setVideoAspectRatio] = useState(4 / 3);
   const [workflowState, setWorkflowState] = useState<CameraWorkflowState>("idle");
@@ -151,6 +157,86 @@ export function AICamera() {
   const [exerciseRecommendations, setExerciseRecommendations] = useState<Record<string, ExerciseRecommendationResponse>>({});
   const [useAiTarget, setUseAiTarget] = useState(true);
   const [aiTargetReps, setAiTargetReps] = useState<number | null>(null);
+
+  const syncOverlayCanvasToVideo = useCallback(() => {
+    const video = videoRef.current;
+    const canvas = overlayCanvasRef.current;
+    if (!video || !canvas) return;
+    const w = video.videoWidth || 0;
+    const h = video.videoHeight || 0;
+    if (w <= 0 || h <= 0) return;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onLoadedMetadata = () => syncOverlayCanvasToVideo();
+    video.addEventListener("loadedmetadata", onLoadedMetadata);
+    return () => video.removeEventListener("loadedmetadata", onLoadedMetadata);
+  }, [syncOverlayCanvasToVideo]);
+
+  const smoothLandmarks = useCallback((landmarks: any[]) => {
+    if (!Array.isArray(landmarks) || landmarks.length === 0) return landmarks;
+
+    const previous = smoothedLandmarksRef.current;
+    if (!previous || previous.length !== landmarks.length) {
+      const initial = landmarks.map((lm) => (lm ? { ...lm } : lm));
+      smoothedLandmarksRef.current = initial;
+      return initial;
+    }
+
+    // Exponential smoothing with adaptive alpha based on average movement.
+    let movementSum = 0;
+    let movementCount = 0;
+    for (let i = 11; i < landmarks.length; i++) {
+      const cur = landmarks[i];
+      const prev = previous[i];
+      if (!cur || !prev) continue;
+      const v = typeof cur.visibility === "number" ? cur.visibility : 1;
+      if (v < LANDMARK_VISIBILITY_MIN) continue;
+      movementSum += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
+      movementCount += 1;
+    }
+    const avgMovement = movementCount > 0 ? movementSum / movementCount : 0;
+    const alpha = avgMovement < 0.01 ? 0.12 : avgMovement < 0.03 ? 0.18 : 0.28;
+
+    const next = previous.slice();
+    for (let i = 0; i < landmarks.length; i++) {
+      const cur = landmarks[i];
+      const prev = previous[i];
+      if (!cur) {
+        next[i] = cur;
+        continue;
+      }
+      if (!prev) {
+        next[i] = { ...cur };
+        continue;
+      }
+
+      const visibility = typeof cur.visibility === "number" ? cur.visibility : 1;
+      // If a point is not reliably detected, keep the last stable value to prevent flicker.
+      if (visibility < LANDMARK_VISIBILITY_MIN) {
+        next[i] = { ...prev, visibility };
+        continue;
+      }
+
+      next[i] = {
+        ...cur,
+        x: prev.x + (cur.x - prev.x) * alpha,
+        y: prev.y + (cur.y - prev.y) * alpha,
+        z:
+          typeof cur.z === "number" && typeof prev.z === "number"
+            ? prev.z + (cur.z - prev.z) * alpha
+            : cur.z,
+        visibility,
+      };
+    }
+
+    smoothedLandmarksRef.current = next;
+    return next;
+  }, []);
 
   // Workout Session Mode
   const [workoutSession, setWorkoutSession] = useState<SessionResponse | null>(null);
@@ -449,12 +535,20 @@ export function AICamera() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Match canvas size to video
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // Match canvas size to video only when needed (resizing every frame is expensive).
+    const w = video.videoWidth || 0;
+    const h = video.videoHeight || 0;
+    if (w <= 0 || h <= 0) return;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
 
     // Clear canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
 
     // MediaPipe pose connections (BODY ONLY - exclude face landmarks 0-10)
     const connections = [
@@ -478,7 +572,7 @@ export function AICamera() {
     connections.forEach(([i, j]) => {
       const lm1 = landmarks[i];
       const lm2 = landmarks[j];
-      if (lm1 && lm2 && lm1.visibility > 0.5 && lm2.visibility > 0.5) {
+      if (lm1 && lm2 && lm1.visibility > LANDMARK_VISIBILITY_MIN && lm2.visibility > LANDMARK_VISIBILITY_MIN) {
         ctx.beginPath();
         ctx.moveTo(lm1.x * canvas.width, lm1.y * canvas.height);
         ctx.lineTo(lm2.x * canvas.width, lm2.y * canvas.height);
@@ -490,7 +584,7 @@ export function AICamera() {
     ctx.fillStyle = "#FF0000";
     for (let i = 11; i < landmarks.length; i++) {
       const lm = landmarks[i];
-      if (lm && lm.visibility > 0.5) {
+      if (lm && lm.visibility > LANDMARK_VISIBILITY_MIN) {
         ctx.beginPath();
         ctx.arc(lm.x * canvas.width, lm.y * canvas.height, 5, 0, 2 * Math.PI);
         ctx.fill();
@@ -585,14 +679,14 @@ export function AICamera() {
           // Workout complete!
           toast.success('🎉 Workout Complete! Great job!');
           await handleStop({ workoutFinishMode: "complete" });
-          window.location.href = '/workouts';
+          router.push("/workouts");
         }
       }
     } catch (error) {
       console.error('Failed to complete set:', error);
       toast.error('Failed to save set');
     }
-  }, [getCurrentExercise, workoutSession, currentSetNumber, repCount, qualityScore, currentExerciseIndex, workoutPlan]);
+  }, [currentExerciseIndex, currentSetNumber, getCurrentExercise, handleStop, qualityScore, repCount, router, workoutPlan, workoutSession]);
 
   const startCamera = useCallback(async () => {
     try {
@@ -683,6 +777,8 @@ export function AICamera() {
       const overlayCtx = overlayCanvasRef.current.getContext("2d");
       overlayCtx?.clearRect(0, 0, overlayCanvasRef.current.width, overlayCanvasRef.current.height);
     }
+    smoothedLandmarksRef.current = null;
+    lastSkeletonDrawAtRef.current = 0;
     setIsStreaming(false);
     setWorkflowState("idle");
   }, [stopFrameCapture]);
@@ -907,8 +1003,17 @@ export function AICamera() {
       setFacingFeedback(getFacingFeedback(resolvedFacing));
 
       if (analysis.landmarks) {
-        drawSkeleton(analysis.landmarks);
-        const positionFeedback = analyzeBodyPosition(analysis.landmarks);
+        const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+        const skeletonFps = isMobileDevice() ? 24 : DEFAULT_SKELETON_RENDER_FPS;
+        const minInterval = 1000 / skeletonFps;
+        const smoothed = smoothLandmarks(analysis.landmarks);
+
+        if (now - lastSkeletonDrawAtRef.current >= minInterval) {
+          lastSkeletonDrawAtRef.current = now;
+          drawSkeleton(smoothed);
+        }
+
+        const positionFeedback = analyzeBodyPosition(smoothed);
         setBodyPositionFeedback(positionFeedback);
 
         const frameReady =
@@ -1017,7 +1122,7 @@ export function AICamera() {
         avgRoundTripMsRef.current = prev * 0.85 + rtt * 0.15;
       }
     }
-  }, [lastMessage, drawSkeleton, analyzeBodyPosition, workoutSession, getCurrentExercise, currentSetNumber, completedSets, completeCurrentSet, getFacingFeedback, isFacingValid, teardownSession, buildAdaptiveAdjustments, bodyPositionFeedback, selectedExercise]);
+  }, [lastMessage, drawSkeleton, analyzeBodyPosition, smoothLandmarks, workoutSession, getCurrentExercise, currentSetNumber, completedSets, completeCurrentSet, getFacingFeedback, isFacingValid, teardownSession, buildAdaptiveAdjustments, bodyPositionFeedback, selectedExercise]);
 
   // Fullscreen toggle
   const toggleFullscreen = async () => {

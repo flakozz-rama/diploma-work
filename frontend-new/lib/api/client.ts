@@ -1,6 +1,7 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { storage } from '../storage';
 import { getApiBaseUrl } from '../config';
+import { requestNavigation } from '../navigation';
 
 const API_URL = getApiBaseUrl();
 
@@ -84,7 +85,7 @@ apiClient.interceptors.response.use(
         console.error('Token refresh failed:', refreshError);
         await storage.removeItem('auth_tokens');
         if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
+          requestNavigation('/login', { replace: true });
         }
         return Promise.reject(refreshError);
       }

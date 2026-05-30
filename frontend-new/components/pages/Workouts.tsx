@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
@@ -62,6 +63,7 @@ function scoreWorkout(workout: WorkoutPlanResponse, form: GenerateForm): number 
 }
 
 export function Workouts() {
+  const router = useRouter();
   const [workouts, setWorkouts] = useState<WorkoutPlanResponse[]>([]);
   const [history, setHistory] = useState<SessionSummaryResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -129,7 +131,7 @@ export function Workouts() {
     try {
       const session = await sessionsApi.startSession({ workoutPlanId: workoutId });
       toast.success("Workout session started!");
-      window.location.href = `/ai-camera?sessionId=${session.id}&workoutId=${workoutId}`;
+      router.push(`/ai-camera?sessionId=${encodeURIComponent(session.id)}&workoutId=${encodeURIComponent(workoutId)}`);
     } catch (error) {
       console.error("Failed to start workout:", error);
       toast.error("Failed to start workout");
@@ -503,4 +505,3 @@ export function Workouts() {
     </div>
   );
 }
-

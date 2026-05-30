@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
+import { CallRoot } from "@/components/calls/CallRoot";
 
 export const metadata: Metadata = {
   title: "AI Gym Pro",
@@ -31,8 +32,10 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <AuthProvider>
-          {children}
-          <Toaster />
+          <CallRoot>
+            {children}
+            <Toaster />
+          </CallRoot>
         </AuthProvider>
       </body>
     </html>
