@@ -87,19 +87,26 @@ public class ConsultationVideoWebSocketHandler extends TextWebSocketHandler {
 
         JsonNode node = objectMapper.readTree(message.getPayload());
         String type = node.path("type").asText("");
+        String to = node.path("to").asText("");
 
         if (!List.of("offer", "answer", "ice", "hangup").contains(type)) {
             sendError(session, "UNKNOWN_MESSAGE", "Unknown message type");
             return;
         }
 
-        // Forward to others in the room (1:1 mesh for MVP).
+        // Forward signaling to others in the room.
+        // If "to" is provided, route to the specific userId (supports multi-party mesh).
         var payload = objectMapper.createObjectNode();
         payload.put("type", type);
         payload.put("from", userId == null ? null : userId.toString());
+        payload.put("to", to.isBlank() ? null : to);
         payload.set("data", node.path("data").isMissingNode() ? objectMapper.nullNode() : node.path("data"));
 
-        broadcastExcept(consultationId, session, payload);
+        if (!to.isBlank()) {
+            sendToUser(consultationId, to, payload);
+        } else {
+            broadcastExcept(consultationId, session, payload);
+        }
     }
 
     @Override
@@ -156,6 +163,23 @@ public class ConsultationVideoWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    private void sendToUser(UUID consultationId, String toUserId, JsonNode payload) {
+        CopyOnWriteArrayList<WebSocketSession> list = rooms.getOrDefault(consultationId, new CopyOnWriteArrayList<>());
+        TextMessage msg = new TextMessage(payload.toString());
+        for (WebSocketSession s : list) {
+            try {
+                UUID userId = (UUID) s.getAttributes().get("userId");
+                if (userId == null) continue;
+                if (!userId.toString().equals(toUserId)) continue;
+                if (s.isOpen()) {
+                    s.sendMessage(msg);
+                }
+            } catch (Exception e) {
+                log.debug("Video WS sendToUser failed: {}", e.getMessage());
+            }
+        }
+    }
+
     private UUID extractConsultationId(WebSocketSession session) {
         String path = session.getUri() == null ? "" : session.getUri().getPath();
         // expected: /ws/video/{uuid}
@@ -164,4 +188,3 @@ public class ConsultationVideoWebSocketHandler extends TextWebSocketHandler {
         return UUID.fromString(id);
     }
 }
-
