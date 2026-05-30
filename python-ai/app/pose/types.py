@@ -110,4 +110,7 @@ JOINT_ANGLE_DEFINITIONS = {
     "right_ankle": (LandmarkIndex.RIGHT_KNEE, LandmarkIndex.RIGHT_ANKLE, LandmarkIndex.RIGHT_FOOT_INDEX),
 }
 
-MIN_VISIBILITY_THRESHOLD = 0.5
+# MediaPipe visibility can be quite low for lower-body landmarks depending on
+# framing (e.g., hips/knees partially out of view). A high threshold causes most
+# joint angles to become `None` and breaks phase detection / UI feedback.
+MIN_VISIBILITY_THRESHOLD = 0.1

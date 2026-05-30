@@ -615,7 +615,10 @@ export function AICamera() {
 
     // Be more permissive during calibration; strict thresholds make it impossible
     // to pass when the user is far from the camera or lighting is uneven.
-    const visibilityThreshold = isCalibrating ? 0.25 : 0.35;
+    // Calibration should be forgiving; MediaPipe visibility can dip in low light / motion blur.
+    // During calibration we accept lower landmark visibility so users can pass framing
+    // even when MediaPipe confidence dips (distance, lighting, motion blur).
+    const visibilityThreshold = isCalibrating ? 0.1 : 0.35;
     const requiredPoints = requiredIdxs.map((idx) => landmarks[idx]).filter(Boolean);
     const visibleRequired = requiredPoints.filter((p: any) => p.visibility > visibilityThreshold);
 
@@ -630,7 +633,12 @@ export function AICamera() {
         return count + (groupVisible ? 1 : 0);
       }, 0);
 
-      if (visibleGroupCount < requiredGroupCount) {
+      // Let calibration pass even if one joint-group is briefly occluded (common in side view),
+      // but keep analysis stricter so feedback remains reliable.
+      const minGroupsNeeded =
+        isCalibrating && requiredGroupCount >= 3 ? requiredGroupCount - 1 : requiredGroupCount;
+
+      if (visibleGroupCount < minGroupsNeeded) {
         return "⚠️ Adjust camera - Keep shoulders, hips, and knees visible in the frame";
       }
     } else {
@@ -644,7 +652,9 @@ export function AICamera() {
       .slice(11)
       .filter((point) => point && point.visibility > visibilityThreshold);
 
-    if (bodyLandmarks.length < 6) {
+    // For calibration, allow fewer points as long as the required groups are satisfied.
+    const minBodyPoints = isCalibrating ? 4 : 6;
+    if (bodyLandmarks.length < minBodyPoints) {
       return "⚠️ Adjust camera - Need a clearer body view";
     }
 
@@ -1338,10 +1348,10 @@ export function AICamera() {
         // otherwise calibration score gets reset even though the pose is visible.
         const lastPoseAt = lastPoseAtRef.current;
         // Mobile cameras / WS jitter can cause brief detector dropouts; be forgiving.
-        if (lastPoseAt > 0 && Date.now() - lastPoseAt < 2500) {
+        if (lastPoseAt > 0 && Date.now() - lastPoseAt < 8000) {
           return;
         }
-        setBodyPositionFeedback("⚠️ Adjust camera - Can't detect required body points yet");
+        // Don't override framing guidance with detector errors; keep UI stable.
         setCalibrationWindowScore((prev) => Math.max(0, prev - 1));
       } else {
         toast.error(`${lastMessage.code}: ${lastMessage.message}`);
