@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useCall } from "@/contexts/CallContext";
@@ -11,7 +11,6 @@ export function FloatingCallWidget() {
   const { activeCall, minimized, setMinimized, toggleMute, toggleCamera, endCall } = useCall();
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -37,8 +36,7 @@ export function FloatingCallWidget() {
 
   if (!activeCall) return null;
 
-  const isOnVideoRoom =
-    pathname === "/video-room" && (searchParams.get("consultationId") || "") === activeCall.consultationId;
+  const isOnVideoRoom = pathname === "/video-room";
 
   return (
     <div className="fixed bottom-4 right-4 z-[60] w-[320px] max-w-[calc(100vw-2rem)]">
@@ -95,4 +93,3 @@ export function FloatingCallWidget() {
     </div>
   );
 }
-

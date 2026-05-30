@@ -638,56 +638,6 @@ export function AICamera() {
     setUseAiTarget(true);
   }, [exerciseRecommendations, getCurrentExercise]);
 
-  // Complete current set and move to next
-  const completeCurrentSet = useCallback(async () => {
-    const currentExercise = getCurrentExercise();
-    if (!currentExercise || !workoutSession) return;
-
-    try {
-      // Save set completion to backend
-      await sessionsApi.completeSet(workoutSession.id, {
-        exerciseId: currentExercise.id,
-        setNumber: currentSetNumber,
-        reps: repCount,
-        quality: qualityScore,
-      });
-
-      const setKey = `${currentExercise.id}-${currentSetNumber}`;
-      setCompletedSets(prev => new Set([...prev, setKey]));
-
-      toast.success(`Set ${currentSetNumber} completed! ${repCount} reps @ ${qualityScore}% quality`);
-
-      // Move to next set or exercise
-      if (currentSetNumber < currentExercise.sets) {
-        // Next set of same exercise
-        setCurrentSetNumber(prev => prev + 1);
-        setRepCount(0);
-        setQualityScore(0);
-      } else {
-        // Move to next exercise
-        if (currentExerciseIndex < workoutPlan!.exercises.length - 1) {
-          setCurrentExerciseIndex(prev => prev + 1);
-          setCurrentSetNumber(1);
-          setRepCount(0);
-          setQualityScore(0);
-
-          const nextExercise = workoutPlan!.exercises[currentExerciseIndex + 1];
-          setSelectedExercise(nextExercise.exerciseType.toLowerCase());
-
-          toast.info(`Next exercise: ${nextExercise.exerciseType}`);
-        } else {
-          // Workout complete!
-          toast.success('🎉 Workout Complete! Great job!');
-          await handleStop({ workoutFinishMode: "complete" });
-          router.push("/workouts");
-        }
-      }
-    } catch (error) {
-      console.error('Failed to complete set:', error);
-      toast.error('Failed to save set');
-    }
-  }, [currentExerciseIndex, currentSetNumber, getCurrentExercise, handleStop, qualityScore, repCount, router, workoutPlan, workoutSession]);
-
   const startCamera = useCallback(async () => {
     try {
       // Ensure any previous stream is released before requesting a new one
@@ -975,6 +925,66 @@ export function AICamera() {
       workoutFinishMode: options?.workoutFinishMode ?? (workoutSession ? "cancel" : "keep"),
     });
   }, [isAnalyzing, teardownSession, workoutSession]);
+
+  // Complete current set and move to next
+  const completeCurrentSet = useCallback(async () => {
+    const currentExercise = getCurrentExercise();
+    if (!currentExercise || !workoutSession) return;
+
+    try {
+      // Save set completion to backend
+      await sessionsApi.completeSet(workoutSession.id, {
+        exerciseId: currentExercise.id,
+        setNumber: currentSetNumber,
+        reps: repCount,
+        quality: qualityScore,
+      });
+
+      const setKey = `${currentExercise.id}-${currentSetNumber}`;
+      setCompletedSets((prev) => new Set([...prev, setKey]));
+
+      toast.success(`Set ${currentSetNumber} completed! ${repCount} reps @ ${qualityScore}% quality`);
+
+      // Move to next set or exercise
+      if (currentSetNumber < currentExercise.sets) {
+        // Next set of same exercise
+        setCurrentSetNumber((prev) => prev + 1);
+        setRepCount(0);
+        setQualityScore(0);
+      } else {
+        // Move to next exercise
+        if (currentExerciseIndex < workoutPlan!.exercises.length - 1) {
+          setCurrentExerciseIndex((prev) => prev + 1);
+          setCurrentSetNumber(1);
+          setRepCount(0);
+          setQualityScore(0);
+
+          const nextExercise = workoutPlan!.exercises[currentExerciseIndex + 1];
+          setSelectedExercise(nextExercise.exerciseType.toLowerCase());
+
+          toast.info(`Next exercise: ${nextExercise.exerciseType}`);
+        } else {
+          // Workout complete!
+          toast.success("🎉 Workout Complete! Great job!");
+          await handleStop({ workoutFinishMode: "complete" });
+          router.push("/workouts");
+        }
+      }
+    } catch (error) {
+      console.error("Failed to complete set:", error);
+      toast.error("Failed to save set");
+    }
+  }, [
+    currentExerciseIndex,
+    currentSetNumber,
+    getCurrentExercise,
+    handleStop,
+    qualityScore,
+    repCount,
+    router,
+    workoutPlan,
+    workoutSession,
+  ]);
 
   // Process messages from WebSocket
   useEffect(() => {
