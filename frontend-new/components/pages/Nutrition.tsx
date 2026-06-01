@@ -334,14 +334,14 @@ export function Nutrition() {
                 {saving ? t("nutrition.calc.calculating") : t("nutrition.calc.cta")}
               </Button>
 
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                onClick={() => setFormData({ gender: "", age: "", height: "", weight: "", activity: "", goal: "" })}
-              >
-                Clear Form
-              </Button>
+	              <Button
+	                type="button"
+	                variant="outline"
+	                className="w-full"
+	                onClick={() => setFormData({ gender: "", age: "", height: "", weight: "", activity: "", goal: "" })}
+	              >
+	                {t("nutrition.calc.clear_form")}
+	              </Button>
             </div>
           </div>
         </CardContent>
@@ -349,17 +349,17 @@ export function Nutrition() {
 
       {result ? <NutritionPlanCard plan={result} title={t("nutrition.active_plan")} /> : null}
 
-      <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
-        <CardHeader>
-          <CardTitle>Plan History</CardTitle>
-          <CardDescription>Previous calculated plans are stored and visible to coaching tools</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {overview.history.length === 0 ? (
-            <p className="text-sm text-[#64748B]">No saved nutrition plans yet.</p>
-          ) : (
-            overview.history.map((plan) => (
-              <div key={plan.id} className="rounded-xl border p-4">
+	      <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
+	        <CardHeader>
+	          <CardTitle>{t("nutrition.history.title")}</CardTitle>
+	          <CardDescription>{t("nutrition.history.description")}</CardDescription>
+	        </CardHeader>
+	        <CardContent className="space-y-3">
+	          {overview.history.length === 0 ? (
+	            <p className="text-sm text-[#64748B]">{t("nutrition.history.empty")}</p>
+	          ) : (
+	            overview.history.map((plan) => (
+	              <div key={plan.id} className="rounded-xl border p-4">
                 <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                   <div>
                     <div className="font-medium">
@@ -368,16 +368,16 @@ export function Nutrition() {
                     <div className="text-sm text-[#64748B]">
                       {new Date(plan.createdAt).toLocaleString()} • {plan.protein}P / {plan.carbs}C / {plan.fats}F
                     </div>
-                  </div>
-                  <div className={`text-xs font-medium ${plan.active ? "text-[#10B981]" : "text-[#64748B]"}`}>
-                    {plan.active ? "Active" : "Archived"}
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+	                  </div>
+	                  <div className={`text-xs font-medium ${plan.active ? "text-[#10B981]" : "text-[#64748B]"}`}>
+	                    {plan.active ? t("nutrition.history.active") : t("nutrition.history.archived")}
+	                  </div>
+	                </div>
+	              </div>
+	            ))
+	          )}
+	        </CardContent>
+	      </Card>
         </TabsContent>
 
         <TabsContent value="mealplan" className="space-y-6">

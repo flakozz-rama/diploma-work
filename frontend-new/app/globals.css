@@ -41,7 +41,7 @@
   }
 
   .gradient-overlay {
-    @apply bg-gradient-to-br from-[#3B82F6]/80 via-black/35 to-[#22D3EE]/70;
+    @apply bg-gradient-to-br from-[#3B82F6]/55 via-white/10 to-[#22D3EE]/45;
   }
 
   /* Safe area padding for mobile devices */

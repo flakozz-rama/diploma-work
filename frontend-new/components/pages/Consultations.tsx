@@ -811,11 +811,11 @@ export function Consultations() {
                     </SelectTrigger>
 	                    <SelectContent>
 	                      <SelectItem value="all">{t("consultations.staff.filter.all")}</SelectItem>
-	                      <SelectItem value="OPEN">OPEN</SelectItem>
-                      <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
-                      <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
-                      <SelectItem value="COMPLETED">COMPLETED</SelectItem>
-                      <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+	                      <SelectItem value="OPEN">{t("consultation.status.OPEN")}</SelectItem>
+                      <SelectItem value="IN_PROGRESS">{t("consultation.status.IN_PROGRESS")}</SelectItem>
+                      <SelectItem value="SCHEDULED">{t("consultation.status.SCHEDULED")}</SelectItem>
+                      <SelectItem value="COMPLETED">{t("consultation.status.COMPLETED")}</SelectItem>
+                      <SelectItem value="CANCELLED">{t("consultation.status.CANCELLED")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -921,7 +921,7 @@ export function Consultations() {
                     <CardHeader>
                       <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                         <div className="space-y-1">
-                          <CardTitle>Conversation</CardTitle>
+	                          <CardTitle>{t("consultations.chat.conversation_title")}</CardTitle>
                           <CardDescription>
                             {selectedRequest.goal}
                             {isStaffView ? ` • ${selectedRequest.requesterName || selectedRequest.requesterEmail}` : ""}
@@ -1112,11 +1112,11 @@ export function Consultations() {
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="OPEN">OPEN</SelectItem>
-                                  <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
-                                  <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
-                                  <SelectItem value="COMPLETED">COMPLETED</SelectItem>
-                                  <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+	                              <SelectItem value="OPEN">{t("consultation.status.OPEN")}</SelectItem>
+                                  <SelectItem value="IN_PROGRESS">{t("consultation.status.IN_PROGRESS")}</SelectItem>
+                                  <SelectItem value="SCHEDULED">{t("consultation.status.SCHEDULED")}</SelectItem>
+                                  <SelectItem value="COMPLETED">{t("consultation.status.COMPLETED")}</SelectItem>
+                                  <SelectItem value="CANCELLED">{t("consultation.status.CANCELLED")}</SelectItem>
                                 </SelectContent>
                               </Select>
                               <Select value={selectedRequest.assignedRole} onValueChange={(v) => void handleStaffRouteRole(v)}>
@@ -1124,9 +1124,9 @@ export function Consultations() {
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="COACH">COACH</SelectItem>
-                                  <SelectItem value="SUPPORT">SUPPORT</SelectItem>
-                                  <SelectItem value="ADMIN">ADMIN</SelectItem>
+                                  <SelectItem value="COACH">{t("support.role.COACH")}</SelectItem>
+                                  <SelectItem value="SUPPORT">{t("support.role.SUPPORT")}</SelectItem>
+                                  <SelectItem value="ADMIN">{t("support.role.ADMIN")}</SelectItem>
                                 </SelectContent>
                               </Select>
                             </div>

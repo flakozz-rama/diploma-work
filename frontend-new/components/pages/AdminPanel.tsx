@@ -429,15 +429,15 @@ export function AdminPanel() {
                             const updated = await adminApi.updateConsultationStatus(consultation.id, value);
                             setConsultations((current) => current.map((item) => item.id === updated.id ? updated : item));
                           }}>
-                            <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="PENDING">PENDING</SelectItem>
-                              <SelectItem value="IN_PROGRESS">IN_PROGRESS</SelectItem>
-                              <SelectItem value="SCHEDULED">SCHEDULED</SelectItem>
-                              <SelectItem value="RESOLVED">RESOLVED</SelectItem>
-                              <SelectItem value="CANCELLED">CANCELLED</SelectItem>
-                            </SelectContent>
-                          </Select>
+	                            <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+	                            <SelectContent>
+	                              <SelectItem value="PENDING">{t("consultation.status.PENDING")}</SelectItem>
+	                              <SelectItem value="IN_PROGRESS">{t("consultation.status.IN_PROGRESS")}</SelectItem>
+	                              <SelectItem value="SCHEDULED">{t("consultation.status.SCHEDULED")}</SelectItem>
+	                              <SelectItem value="RESOLVED">{t("consultation.status.RESOLVED")}</SelectItem>
+	                              <SelectItem value="CANCELLED">{t("consultation.status.CANCELLED")}</SelectItem>
+	                            </SelectContent>
+	                          </Select>
 	                        </TableCell>
 	                        <TableCell>{new Date(consultation.createdAt).toLocaleDateString(localeTag)}</TableCell>
 	                      </TableRow>

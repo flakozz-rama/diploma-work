@@ -78,11 +78,11 @@ export function Dashboard() {
               <div className="w-14 h-14 rounded-xl bg-[#3B82F6]/10 flex items-center justify-center group-hover:bg-[#3B82F6]/20 transition-colors">
                 <Apple className="h-7 w-7 text-[#3B82F6]" />
               </div>
-            </div>
-            <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.nutrition_title")}</h3>
-            <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.nutrition_desc")}</p>
-          </CardContent>
-        </Card>
+	              </div>
+	              <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.nutrition_title")}</h3>
+	            <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.nutrition_desc")}</p>
+	          </CardContent>
+	        </Card>
 
         <Card
           className="cursor-pointer hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-2 hover:border-[#22D3EE] group"
@@ -94,10 +94,10 @@ export function Dashboard() {
                 <Dumbbell className="h-7 w-7 text-[#22D3EE]" />
               </div>
             </div>
-            <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.workouts_title")}</h3>
-            <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.workouts_desc")}</p>
-          </CardContent>
-        </Card>
+	              <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.workouts_title")}</h3>
+	              <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.workouts_desc")}</p>
+	          </CardContent>
+	        </Card>
 
         {!isStaffView ? (
           <Card
@@ -109,12 +109,12 @@ export function Dashboard() {
                 <div className="w-14 h-14 rounded-xl bg-[#10B981]/10 flex items-center justify-center group-hover:bg-[#10B981]/20 transition-colors">
                   <Video className="h-7 w-7 text-[#10B981]" />
                 </div>
-              </div>
-              <h3 className="text-base font-semibold mb-2">AI Camera</h3>
-              <p className="text-sm text-[#64748B] leading-relaxed">Real-time exercise analysis</p>
-            </CardContent>
-          </Card>
-        ) : null}
+	              </div>
+	              <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.ai_camera_title")}</h3>
+	              <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.ai_camera_desc")}</p>
+	            </CardContent>
+	          </Card>
+	        ) : null}
 
         <Card
           className="cursor-pointer hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-2 hover:border-[#F59E0B] group"
@@ -124,12 +124,12 @@ export function Dashboard() {
             <div className="flex items-center justify-between mb-4">
               <div className="w-14 h-14 rounded-xl bg-[#F59E0B]/10 flex items-center justify-center group-hover:bg-[#F59E0B]/20 transition-colors">
                 <MessageSquare className="h-7 w-7 text-[#F59E0B]" />
-              </div>
-            </div>
-            <h3 className="text-base font-semibold mb-2">Consult with a Coach</h3>
-            <p className="text-sm text-[#64748B] leading-relaxed">Connect with expert trainers</p>
-          </CardContent>
-        </Card>
+	              </div>
+	            </div>
+	            <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.consult_title")}</h3>
+	            <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.consult_desc")}</p>
+	          </CardContent>
+	        </Card>
       </div>
 
       {/* Progress Overview */}

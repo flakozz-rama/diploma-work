@@ -412,15 +412,20 @@ export function SupportDashboard() {
 
               {report ? (
                 <div className="rounded-xl border p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-medium">Trends (last 14 days)</div>
-                      <div className="text-xs text-[#64748B]">{report.fromDate} → {report.toDate}</div>
-                    </div>
-                    <div className="text-xs text-[#64748B]">
-                      SLA: {Math.round(report.totals.firstResponseUnder60mPct)}% under 60m • {Math.round(report.totals.resolutionUnder24hPct)}% under 24h
-                    </div>
-                  </div>
+	                  <div className="flex items-center justify-between gap-3">
+	                    <div>
+	                      <div className="text-sm font-medium">{t("support.reporting.trends_title", { days: 14 })}</div>
+	                      <div className="text-xs text-[#64748B]">{report.fromDate} → {report.toDate}</div>
+	                    </div>
+	                    <div className="text-xs text-[#64748B]">
+	                      {t("support.reporting.sla_summary", {
+	                        respPct: Math.round(report.totals.firstResponseUnder60mPct),
+	                        respMins: 60,
+	                        resPct: Math.round(report.totals.resolutionUnder24hPct),
+	                        resHours: 24,
+	                      })}
+	                    </div>
+	                  </div>
                   <div className="mt-4 grid gap-2">
                     {(() => {
                       const slice = report.daily.slice(-14);
@@ -429,17 +434,17 @@ export function SupportDashboard() {
                         <div key={point.date} className="grid grid-cols-[90px_1fr] items-center gap-3">
                           <div className="text-xs text-[#64748B]">{new Date(point.date).toLocaleDateString()}</div>
                           <div className="flex items-center gap-2">
-                            <div className="h-2 flex-1 rounded bg-[#E2E8F0] overflow-hidden">
-                              <div className="h-full bg-[#3B82F6]" style={{ width: `${(point.createdTickets / max) * 100}%` }} />
-                            </div>
-                            <div className="text-xs text-[#64748B] w-14 text-right">{point.createdTickets} new</div>
-                            <div className="h-2 flex-1 rounded bg-[#E2E8F0] overflow-hidden">
-                              <div className="h-full bg-[#10B981]" style={{ width: `${(point.resolvedTickets / max) * 100}%` }} />
-                            </div>
-                            <div className="text-xs text-[#64748B] w-16 text-right">{point.resolvedTickets} done</div>
-                          </div>
-                        </div>
-                      ));
+	                            <div className="h-2 flex-1 rounded bg-[#E2E8F0] overflow-hidden">
+	                              <div className="h-full bg-[#3B82F6]" style={{ width: `${(point.createdTickets / max) * 100}%` }} />
+	                            </div>
+	                            <div className="text-xs text-[#64748B] w-14 text-right">{point.createdTickets} {t("support.reporting.new")}</div>
+	                            <div className="h-2 flex-1 rounded bg-[#E2E8F0] overflow-hidden">
+	                              <div className="h-full bg-[#10B981]" style={{ width: `${(point.resolvedTickets / max) * 100}%` }} />
+	                            </div>
+	                            <div className="text-xs text-[#64748B] w-16 text-right">{point.resolvedTickets} {t("support.reporting.done")}</div>
+	                          </div>
+	                        </div>
+	                      ));
                     })()}
                   </div>
                 </div>

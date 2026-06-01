@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useCall } from "@/contexts/CallContext";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/contexts/I18nContext";
 
 export function FloatingCallWidget() {
   const { activeCall, minimized, setMinimized, toggleMute, toggleCamera, endCall } = useCall();
+  const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -42,38 +44,38 @@ export function FloatingCallWidget() {
   return (
     <div className="fixed bottom-4 right-4 z-[60] w-[320px] max-w-[calc(100vw-2rem)]">
       <Card className="border-0 bg-white/80 shadow-2xl backdrop-blur">
-        <div className="flex items-center justify-between gap-2 px-3 py-2">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold">Video call</div>
-            <div className="truncate text-xs text-slate-500">
-              {activeCall.status === "in_call" ? "Connected" : activeCall.status}
-              {activeCall.peers.length > 1 ? ` • ${activeCall.peers.length} peers` : ""}
-            </div>
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => setMinimized(!minimized)}>
-            {minimized ? "Expand" : "Minimize"}
-          </Button>
-        </div>
+	        <div className="flex items-center justify-between gap-2 px-3 py-2">
+	          <div className="min-w-0">
+	            <div className="truncate text-sm font-semibold">{t("call.widget.title")}</div>
+	            <div className="truncate text-xs text-slate-500">
+	              {activeCall.status === "in_call" ? t("call.status.connected") : activeCall.status}
+	              {activeCall.peers.length > 1 ? ` • ${t("call.peers", { count: activeCall.peers.length })}` : ""}
+	            </div>
+	          </div>
+	          <Button variant="ghost" size="sm" onClick={() => setMinimized(!minimized)}>
+	            {minimized ? t("call.widget.expand") : t("call.widget.minimize")}
+	          </Button>
+	        </div>
 
         <div className={cn("px-3 pb-3", minimized ? "hidden" : "block")}>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="overflow-hidden rounded-xl bg-black">
-              <video ref={localVideoRef} autoPlay playsInline muted className="h-28 w-full object-cover" />
-              <div className="bg-white/90 px-2 py-1 text-xs">You</div>
-            </div>
-            <div className="overflow-hidden rounded-xl bg-black">
-              <video ref={remoteVideoRef} autoPlay playsInline className="h-28 w-full object-cover" />
-              <div className="bg-white/90 px-2 py-1 text-xs">Peer</div>
-            </div>
-          </div>
+	          <div className="grid grid-cols-2 gap-2">
+	            <div className="overflow-hidden rounded-xl bg-black">
+	              <video ref={localVideoRef} autoPlay playsInline muted className="h-28 w-full object-cover" />
+	              <div className="bg-white/90 px-2 py-1 text-xs">{t("call.you")}</div>
+	            </div>
+	            <div className="overflow-hidden rounded-xl bg-black">
+	              <video ref={remoteVideoRef} autoPlay playsInline className="h-28 w-full object-cover" />
+	              <div className="bg-white/90 px-2 py-1 text-xs">{t("call.peer")}</div>
+	            </div>
+	          </div>
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={toggleMute}>
-              {activeCall.muted ? "Unmute" : "Mute"}
-            </Button>
-            <Button size="sm" variant="outline" onClick={toggleCamera}>
-              {activeCall.cameraOff ? "Camera On" : "Camera Off"}
-            </Button>
+	          <div className="mt-3 flex flex-wrap gap-2">
+	            <Button size="sm" variant="outline" onClick={toggleMute}>
+	              {activeCall.muted ? t("call.unmute") : t("call.mute")}
+	            </Button>
+	            <Button size="sm" variant="outline" onClick={toggleCamera}>
+	              {activeCall.cameraOff ? t("call.camera_on") : t("call.camera_off")}
+	            </Button>
             <Button
               size="sm"
               variant="secondary"
@@ -81,15 +83,15 @@ export function FloatingCallWidget() {
                 if (isOnVideoRoom) return;
                 router.push(`/video-room?consultationId=${encodeURIComponent(activeCall.consultationId)}`);
               }}
-              disabled={isOnVideoRoom}
-            >
-              Open
-            </Button>
-            <Button size="sm" variant="destructive" onClick={() => void endCall()}>
-              End
-            </Button>
-          </div>
-        </div>
+	              disabled={isOnVideoRoom}
+	            >
+	              {t("call.open")}
+	            </Button>
+	            <Button size="sm" variant="destructive" onClick={() => void endCall()}>
+	              {t("call.end")}
+	            </Button>
+	          </div>
+	        </div>
       </Card>
     </div>
   );
