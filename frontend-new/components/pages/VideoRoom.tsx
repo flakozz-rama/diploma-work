@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCall } from "@/contexts/CallContext";
+import { useI18n } from "@/contexts/I18nContext";
 
 export function VideoRoom() {
   const router = useRouter();
@@ -12,6 +13,7 @@ export function VideoRoom() {
   const consultationId = searchParams.get("consultationId") || "";
 
   const { activeCall, startCall, endCall, toggleMute, toggleCamera, setMinimized } = useCall();
+  const { t } = useI18n();
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -57,36 +59,40 @@ export function VideoRoom() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
       <Card className="border-0 bg-white/70 shadow-xl backdrop-blur">
         <CardHeader>
-          <CardTitle>Video Room</CardTitle>
+          <CardTitle>{t("video_room.title")}</CardTitle>
           <CardDescription>
-            Consultation: <span className="font-mono text-xs">{consultationId}</span>
+            {t("video_room.consultation")}: <span className="font-mono text-xs">{consultationId}</span>
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {errorText ? <div className="text-sm text-red-600">{errorText}</div> : null}
           <div className="flex items-center gap-2 text-sm text-[#64748B]">
-            <span>Status: {status}</span>
+            <span>
+              {t("video_room.status")}: {status}
+            </span>
             <span>•</span>
-            <span>Peers: {peerCount}</span>
+            <span>
+              {t("video_room.peers")}: {peerCount}
+            </span>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="overflow-hidden rounded-2xl border bg-black">
               <video ref={localVideoRef} autoPlay playsInline muted className="h-[320px] w-full object-cover" />
-              <div className="border-t bg-white/90 px-3 py-2 text-sm">You</div>
+              <div className="border-t bg-white/90 px-3 py-2 text-sm">{t("video_room.you")}</div>
             </div>
             <div className="overflow-hidden rounded-2xl border bg-black">
               <video ref={remoteVideoRef} autoPlay playsInline className="h-[320px] w-full object-cover" />
-              <div className="border-t bg-white/90 px-3 py-2 text-sm">Peer</div>
+              <div className="border-t bg-white/90 px-3 py-2 text-sm">{t("video_room.peer")}</div>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={toggleMute} disabled={!inThisRoom}>
-              {activeCall?.muted ? "Unmute" : "Mute"}
+              {activeCall?.muted ? t("video_room.unmute") : t("video_room.mute")}
             </Button>
             <Button variant="outline" onClick={toggleCamera} disabled={!inThisRoom}>
-              {activeCall?.cameraOff ? "Camera On" : "Camera Off"}
+              {activeCall?.cameraOff ? t("video_room.camera_on") : t("video_room.camera_off")}
             </Button>
             <Button
               variant="secondary"
@@ -96,7 +102,7 @@ export function VideoRoom() {
                 router.push("/consultations");
               }}
             >
-              Close
+              {t("common.close")}
             </Button>
             <Button
               variant="destructive"
@@ -105,7 +111,7 @@ export function VideoRoom() {
               }}
               disabled={!inThisRoom}
             >
-              End call
+              {t("video_room.end_call")}
             </Button>
           </div>
         </CardContent>

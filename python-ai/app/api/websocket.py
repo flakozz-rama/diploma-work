@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from app.config import settings
 from app.deps import get_pose_backend, get_session_manager
 from app.runtime.pipeline import FramePipeline
+from app.i18n import normalize_lang, t
 from app.schemas import (
     Landmark,
     WSAnalysisResult,
@@ -42,6 +43,11 @@ async def websocket_session(websocket: WebSocket, session_id: str):
             return
 
     await websocket.accept()
+    lang = normalize_lang(
+        websocket.query_params.get("lang")
+        or websocket.headers.get("x-lang")
+        or websocket.headers.get("accept-language")
+    )
 
     try:
         # Get dependencies
@@ -51,9 +57,13 @@ async def websocket_session(websocket: WebSocket, session_id: str):
         # Get session
         session = session_manager.get_session(session_id)
         if session is None:
-            await send_error(websocket, "SESSION_NOT_FOUND", "Session not found")
+            await send_error(websocket, "SESSION_NOT_FOUND", t(lang, "error.session_not_found"))
             await websocket.close(code=4004)
             return
+        # Allow WS to override language for the session.
+        session.lang = lang
+        if session.analyzer is not None:
+            session.analyzer.lang = lang
 
         # Create pipeline
         pipeline = FramePipeline(pose_backend)
@@ -66,7 +76,7 @@ async def websocket_session(websocket: WebSocket, session_id: str):
                 data = await websocket.receive_text()
                 message = json.loads(data)
             except json.JSONDecodeError:
-                await send_error(websocket, "INVALID_JSON", "Invalid JSON message")
+                await send_error(websocket, "INVALID_JSON", t(lang, "error.invalid_json"))
                 continue
 
             msg_type = message.get("type")
@@ -82,7 +92,7 @@ async def websocket_session(websocket: WebSocket, session_id: str):
                         await send_error(
                             websocket,
                             "FRAME_TOO_LARGE",
-                            "Frame payload is too large",
+                            t(lang, "error.frame_too_large"),
                         )
                         continue
                     analysis = pipeline.process_frame(
@@ -102,12 +112,12 @@ async def websocket_session(websocket: WebSocket, session_id: str):
                         await send_error(
                             websocket,
                             "POSE_NOT_DETECTED",
-                            "No pose detected in frame",
+                            t(lang, "error.pose_not_detected"),
                         )
 
                 except ValidationError as e:
                     await send_error(
-                        websocket, "INVALID_FRAME", f"Invalid frame message: {e}"
+                        websocket, "INVALID_FRAME", t(lang, "error.invalid_frame")
                     )
 
             elif msg_type == "landmarks":
@@ -131,12 +141,12 @@ async def websocket_session(websocket: WebSocket, session_id: str):
                         await send_error(
                             websocket,
                             "ANALYSIS_FAILED",
-                            "Failed to analyze landmarks",
+                            t(lang, "error.analysis_failed"),
                         )
 
                 except ValidationError as e:
                     await send_error(
-                        websocket, "INVALID_LANDMARKS", f"Invalid landmarks: {e}"
+                        websocket, "INVALID_LANDMARKS", t(lang, "error.invalid_landmarks")
                     )
 
             elif msg_type == "end":
@@ -156,7 +166,7 @@ async def websocket_session(websocket: WebSocket, session_id: str):
 
             else:
                 await send_error(
-                    websocket, "UNKNOWN_MESSAGE", f"Unknown message type: {msg_type}"
+                    websocket, "UNKNOWN_MESSAGE", t(lang, "error.unknown_message_type")
                 )
 
     except WebSocketDisconnect:

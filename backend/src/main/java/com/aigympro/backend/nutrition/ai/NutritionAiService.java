@@ -73,11 +73,11 @@ public class NutritionAiService {
         String action = normalizeAction(request.action());
         String userPrompt = resolveUserPrompt(action, request.message());
         if (userPrompt.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Message is required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.message_required");
         }
 
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         AiNutritionSessionEntity session = request.sessionId() == null
             ? createSession(user, userPrompt, action)
@@ -172,7 +172,7 @@ public class NutritionAiService {
 
     private String buildDeveloperPrompt(UUID userId, String action) {
         ProfileEntity profile = profileRepository.findByUserId(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.profile_not_found"));
         NutritionPlanEntity currentPlan = nutritionPlanRepository.findFirstByUserIdAndActiveTrueOrderByCreatedAtDesc(userId).orElse(null);
         List<NutritionDiaryEntryEntity> diaryEntries = nutritionDiaryEntryRepository
             .findByUserIdAndEntryDateBetweenOrderByEntryDateDescCreatedAtDesc(userId, LocalDate.now().minusDays(6), LocalDate.now());
@@ -314,7 +314,7 @@ Response style:
     private AiNutritionSessionEntity requireOwnedSession(UUID userId, UUID sessionId) {
         return sessionRepository.findById(sessionId)
             .filter(session -> session.getUser().getId().equals(userId))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "AI nutrition session not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.ai_nutrition_session_not_found"));
     }
 
     private String nullSafe(Object value) {

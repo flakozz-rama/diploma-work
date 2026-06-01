@@ -53,7 +53,7 @@ public class OpenAiNutritionClient {
 
     public NutritionAiCompletion complete(String developerPrompt, List<ChatMessage> messages) {
         if (apiKey == null || apiKey.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "OpenAI API key is not configured");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "error.openai_api_key_not_configured");
         }
 
         try {
@@ -101,7 +101,7 @@ public class OpenAiNutritionClient {
             );
         } catch (IOException | InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Failed to call OpenAI", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "error.failed_to_call_openai", e);
         }
     }
 

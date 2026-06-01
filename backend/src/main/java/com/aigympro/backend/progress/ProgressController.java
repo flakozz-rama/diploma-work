@@ -60,7 +60,7 @@ public class ProgressController {
 
     private UUID extractUserId(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
         }
 
         Object principal = auth.getPrincipal();
@@ -71,6 +71,6 @@ public class ProgressController {
             return UUID.fromString(s);
         }
 
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
     }
 }

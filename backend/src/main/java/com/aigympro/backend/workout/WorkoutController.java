@@ -147,7 +147,7 @@ public class WorkoutController {
         UUID userId = extractUserId(auth);
         if (userId == null) {
             throw new org.springframework.web.server.ResponseStatusException(
-                HttpStatus.UNAUTHORIZED, "Unauthorized"
+                HttpStatus.UNAUTHORIZED, "error.unauthorized"
             );
         }
         return userId;

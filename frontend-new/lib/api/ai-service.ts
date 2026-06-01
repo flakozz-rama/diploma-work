@@ -1,9 +1,11 @@
 import axios from 'axios';
 import { getAiBaseUrl } from '../config';
+import { storage } from '../storage';
 
 export interface CreateSessionRequest {
   exercise_type: string;
   user_id?: string;
+  lang?: 'ru' | 'en' | 'kz';
 }
 
 export interface SessionInfo {
@@ -36,6 +38,23 @@ function getAiClient() {
       'Content-Type': 'application/json',
     },
   });
+
+  cachedClient.interceptors.request.use((config) => {
+    try {
+      const raw = storage.getItemSync('aigympro_locale');
+      const locale = raw && typeof raw === 'string' ? raw : null;
+      if (locale) {
+        config.headers = config.headers ?? {};
+        config.headers['X-Lang'] = locale;
+        config.headers['Accept-Language'] =
+          locale === 'en' ? 'en-US' : locale === 'kz' ? 'kk-KZ' : 'ru-RU';
+      }
+    } catch {
+      // ignore
+    }
+    return config;
+  });
+
   return cachedClient;
 }
 

@@ -5,6 +5,7 @@ from app.logic.exercises.plank import PlankAnalyzer
 from app.logic.exercises.pushup import PushupAnalyzer
 from app.logic.exercises.squat import SquatAnalyzer
 from app.schemas import ExerciseInfo, ExerciseType
+from app.i18n import t, normalize_lang
 
 
 class ExerciseRegistry:
@@ -19,121 +20,55 @@ class ExerciseRegistry:
             ExerciseType.DEADLIFT: DeadliftAnalyzer,
         }
 
-        self._exercise_info: dict[ExerciseType, ExerciseInfo] = {
-            ExerciseType.SQUAT: ExerciseInfo(
-                type=ExerciseType.SQUAT,
-                name="Squat",
-                description="A compound exercise targeting legs and core. Stand with feet shoulder-width apart, lower your hips until thighs are parallel to ground.",
-                target_muscles=["quadriceps", "glutes", "hamstrings", "core"],
-                common_errors=[
-                    "Knee valgus (knees caving inward)",
-                    "Insufficient depth",
-                    "Excessive forward lean",
-                    "Rounded back",
-                ],
-                tips=[
-                    "Keep your chest up and core engaged",
-                    "Push your knees out over your toes",
-                    "Drive through your heels",
-                    "Maintain a neutral spine",
-                ],
-            ),
-            ExerciseType.PUSHUP: ExerciseInfo(
-                type=ExerciseType.PUSHUP,
-                name="Push-up",
-                description="Upper body exercise targeting chest, shoulders, and triceps. Maintain a straight body line from head to heels.",
-                target_muscles=["chest", "shoulders", "triceps", "core"],
-                common_errors=[
-                    "Hip sagging",
-                    "Hip piking",
-                    "Elbow flaring",
-                    "Insufficient depth",
-                ],
-                tips=[
-                    "Engage your core throughout",
-                    "Keep elbows at 45 degrees",
-                    "Lower until chest nearly touches ground",
-                    "Maintain a straight line from head to heels",
-                ],
-            ),
-            ExerciseType.LUNGE: ExerciseInfo(
-                type=ExerciseType.LUNGE,
-                name="Lunge",
-                description="Unilateral leg exercise for strength and balance. Step forward and lower until both knees are at 90 degrees.",
-                target_muscles=["quadriceps", "glutes", "hamstrings", "calves"],
-                common_errors=[
-                    "Front knee going past toes",
-                    "Knee caving inward",
-                    "Torso leaning forward",
-                    "Back knee not lowering enough",
-                ],
-                tips=[
-                    "Keep your torso upright",
-                    "Step out far enough to protect your knee",
-                    "Lower your back knee toward the ground",
-                    "Push through your front heel to stand",
-                ],
-            ),
-            ExerciseType.PLANK: ExerciseInfo(
-                type=ExerciseType.PLANK,
-                name="Plank",
-                description="Isometric core exercise. Hold a straight body position supported on forearms and toes.",
-                target_muscles=["core", "shoulders", "back", "glutes"],
-                common_errors=[
-                    "Hip sagging",
-                    "Hip piking",
-                    "Head dropping",
-                ],
-                tips=[
-                    "Squeeze your glutes and engage your core",
-                    "Keep your body in a straight line",
-                    "Look at the floor, not ahead",
-                    "Breathe steadily throughout",
-                ],
-            ),
-            ExerciseType.DEADLIFT: ExerciseInfo(
-                type=ExerciseType.DEADLIFT,
-                name="Deadlift",
-                description="Compound pulling exercise targeting posterior chain. Hinge at hips to lift weight from ground while maintaining flat back.",
-                target_muscles=["hamstrings", "glutes", "lower back", "traps", "forearms"],
-                common_errors=[
-                    "Rounded back",
-                    "Knees too bent (squatting)",
-                    "Knees locked",
-                    "Bar drifting away from body",
-                    "Hips rising faster than shoulders",
-                ],
-                tips=[
-                    "Keep the bar close to your body",
-                    "Hinge at your hips, not your knees",
-                    "Maintain a flat back throughout",
-                    "Drive through your heels",
-                    "Squeeze your glutes at the top",
-                ],
-            ),
+        self._exercise_muscles: dict[ExerciseType, list[str]] = {
+            ExerciseType.SQUAT: ["quadriceps", "glutes", "hamstrings", "core"],
+            ExerciseType.PUSHUP: ["chest", "shoulders", "triceps", "core"],
+            ExerciseType.LUNGE: ["quadriceps", "glutes", "hamstrings", "calves"],
+            ExerciseType.PLANK: ["core", "shoulders", "back", "glutes"],
+            ExerciseType.DEADLIFT: ["hamstrings", "glutes", "lower back", "traps", "forearms"],
         }
 
     @property
     def exercises(self) -> dict[ExerciseType, type[BaseExerciseAnalyzer]]:
         return self._exercises
 
-    def get_analyzer(self, exercise_type: ExerciseType) -> BaseExerciseAnalyzer:
+    def get_analyzer(self, exercise_type: ExerciseType, lang: str | None = None) -> BaseExerciseAnalyzer:
         """Create a new analyzer instance for the given exercise type."""
         analyzer_class = self._exercises.get(exercise_type)
         if analyzer_class is None:
             raise ValueError(f"Unknown exercise type: {exercise_type}")
-        return analyzer_class()
+        return analyzer_class(lang=lang)
 
-    def get_exercise_info(self, exercise_type: ExerciseType) -> ExerciseInfo:
+    def get_exercise_info(self, exercise_type: ExerciseType, lang: str | None = None) -> ExerciseInfo:
         """Get information about an exercise type."""
-        info = self._exercise_info.get(exercise_type)
-        if info is None:
+        if exercise_type not in self._exercises:
             raise ValueError(f"Unknown exercise type: {exercise_type}")
-        return info
+        l = normalize_lang(lang)
+        key_base = f"exercise.{exercise_type.value}"
+        common_errors = self._collect_list(l, f"{key_base}.common_errors")
+        tips = self._collect_list(l, f"{key_base}.tips")
+        return ExerciseInfo(
+            type=exercise_type,
+            name=t(l, f"{key_base}.name"),
+            description=t(l, f"{key_base}.description"),
+            target_muscles=self._exercise_muscles.get(exercise_type, []),
+            common_errors=common_errors,
+            tips=tips,
+        )
 
-    def list_exercises(self) -> list[ExerciseInfo]:
+    def _collect_list(self, lang: str, prefix: str, max_items: int = 8) -> list[str]:
+        items: list[str] = []
+        for i in range(1, max_items + 1):
+            key = f"{prefix}.{i}"
+            value = t(lang, key)
+            if value == key:
+                break
+            items.append(value)
+        return items
+
+    def list_exercises(self, lang: str | None = None) -> list[ExerciseInfo]:
         """List all available exercises."""
-        return list(self._exercise_info.values())
+        return [self.get_exercise_info(et, lang=lang) for et in self._exercises.keys()]
 
     def is_supported(self, exercise_type: ExerciseType) -> bool:
         """Check if an exercise type is supported."""

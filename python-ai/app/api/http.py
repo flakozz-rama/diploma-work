@@ -2,12 +2,13 @@ import tempfile
 from typing import Annotated
 
 import cv2
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status, Request
 from loguru import logger
 
 from app.deps import ExerciseRegistryDep, PoseBackendDep, SessionManagerDep
 from app.deps import VerifyApiKeyDep
 from app.runtime.pipeline import FramePipeline
+from app.i18n import normalize_lang, t
 from app.schemas import (
     ExerciseListResponse,
     ExerciseType,
@@ -21,13 +22,18 @@ from app.schemas import (
 router = APIRouter(tags=["analysis"])
 
 
+def _lang(request: Request) -> str:
+    return normalize_lang(request.headers.get("x-lang") or request.headers.get("accept-language"))
+
+
 @router.get("/exercises", response_model=ExerciseListResponse)
 async def list_exercises(
     _auth: VerifyApiKeyDep,
     registry: ExerciseRegistryDep,
+    request: Request,
 ):
     """List all available exercises."""
-    return ExerciseListResponse(exercises=registry.list_exercises())
+    return ExerciseListResponse(exercises=registry.list_exercises(lang=_lang(request)))
 
 
 @router.get("/exercises/{exercise_type}")
@@ -35,10 +41,11 @@ async def get_exercise_info(
     _auth: VerifyApiKeyDep,
     exercise_type: ExerciseType,
     registry: ExerciseRegistryDep,
+    request: Request,
 ):
     """Get information about a specific exercise."""
     try:
-        return registry.get_exercise_info(exercise_type)
+        return registry.get_exercise_info(exercise_type, lang=_lang(request))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -48,11 +55,13 @@ async def create_session(
     _auth: VerifyApiKeyDep,
     request: SessionCreate,
     session_manager: SessionManagerDep,
+    http_request: Request,
 ):
     """Create a new analysis session."""
     session = session_manager.create_session(
         exercise_type=request.exercise_type,
         user_id=request.user_id,
+        lang=request.lang or _lang(http_request),
     )
     return session_manager.get_session_info(session.session_id)
 
@@ -62,11 +71,12 @@ async def get_session(
     _auth: VerifyApiKeyDep,
     session_id: str,
     session_manager: SessionManagerDep,
+    request: Request,
 ):
     """Get session information."""
     info = session_manager.get_session_info(session_id)
     if info is None:
-        raise HTTPException(status_code=404, detail="Session not found")
+        raise HTTPException(status_code=404, detail=t(_lang(request), "error.session_not_found"))
     return info
 
 
@@ -75,11 +85,12 @@ async def get_session_summary(
     _auth: VerifyApiKeyDep,
     session_id: str,
     session_manager: SessionManagerDep,
+    request: Request,
 ):
     """Get summary for a completed session."""
     summary = session_manager.complete_session(session_id)
     if summary is None:
-        raise HTTPException(status_code=404, detail="Session not found")
+        raise HTTPException(status_code=404, detail=t(_lang(request), "error.session_not_found"))
     return summary
 
 
@@ -88,10 +99,11 @@ async def delete_session(
     _auth: VerifyApiKeyDep,
     session_id: str,
     session_manager: SessionManagerDep,
+    request: Request,
 ):
     """Delete a session."""
     if not session_manager.delete_session(session_id):
-        raise HTTPException(status_code=404, detail="Session not found")
+        raise HTTPException(status_code=404, detail=t(_lang(request), "error.session_not_found"))
     return {"status": "deleted"}
 
 
@@ -102,6 +114,7 @@ async def analyze_video(
     exercise_type: Annotated[ExerciseType, Form()],
     session_manager: SessionManagerDep,
     pose_backend: PoseBackendDep,
+    request: Request,
 ):
     """
     Analyze an uploaded video file.
@@ -112,11 +125,11 @@ async def analyze_video(
     if not file.content_type or not file.content_type.startswith("video/"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File must be a video",
+            detail=t(_lang(request), "error.file_must_be_video"),
         )
 
     # Create session
-    session = session_manager.create_session(exercise_type=exercise_type)
+    session = session_manager.create_session(exercise_type=exercise_type, lang=_lang(request))
 
     # Create pipeline
     pipeline = FramePipeline(pose_backend)
@@ -133,7 +146,7 @@ async def analyze_video(
         if not cap.isOpened():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Could not open video file",
+                detail=t(_lang(request), "error.could_not_open_video"),
             )
 
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -183,7 +196,7 @@ async def analyze_video(
         session_manager.delete_session(session.session_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Analysis failed: {str(e)}",
+            detail=t(_lang(request), "error.video_analysis_failed"),
         )
 
     finally:

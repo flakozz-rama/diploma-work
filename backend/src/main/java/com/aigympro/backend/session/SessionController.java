@@ -1,6 +1,7 @@
 package com.aigympro.backend.session;
 
 import com.aigympro.backend.session.dto.*;
+import com.aigympro.backend.i18n.LocalizedResponseStatusException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -14,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -213,7 +213,7 @@ public class SessionController {
 
     private UUID extractUserId(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+            throw new LocalizedResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
         }
 
         Object principal = auth.getPrincipal();
@@ -224,6 +224,6 @@ public class SessionController {
             return UUID.fromString(s);
         }
 
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+        throw new LocalizedResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
     }
 }

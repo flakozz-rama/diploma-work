@@ -5,6 +5,7 @@ from uuid import UUID
 from loguru import logger
 
 from app.config import settings
+from app.i18n import t
 from app.logic.exercises.base import BaseExerciseAnalyzer
 from app.logic.registry import ExerciseRegistry
 from app.pose.backend import PoseBackend
@@ -61,6 +62,7 @@ class SessionManager:
         self,
         exercise_type: ExerciseType,
         user_id: UUID | None = None,
+        lang: str | None = None,
     ) -> SessionState:
         """Create a new analysis session."""
         if len(self._sessions) >= self._max_sessions:
@@ -76,6 +78,7 @@ class SessionManager:
         session = SessionState(
             exercise_type=exercise_type,
             user_id=user_id,
+            lang=lang or "ru",
         )
 
         # Configure smoothing based on settings (overrides SessionState default).
@@ -91,7 +94,7 @@ class SessionManager:
             session.smoother = None
 
         # Create analyzer
-        session.analyzer = self._exercise_registry.get_analyzer(exercise_type)
+        session.analyzer = self._exercise_registry.get_analyzer(exercise_type, lang=session.lang)
 
         self._sessions[session.session_id] = session
         logger.info(f"Created session {session.session_id} for {exercise_type}")
@@ -151,8 +154,9 @@ class SessionManager:
         ]
 
         # Generate recommendations
-        recommendations = self._generate_recommendations(common_errors, avg_quality)
+        recommendations = self._generate_recommendations(session.lang, common_errors, avg_quality)
         adjustments = self._generate_adjustments(
+            session.lang,
             session.exercise_type,
             common_errors,
             avg_quality,
@@ -171,53 +175,38 @@ class SessionManager:
             adjustments=adjustments,
         )
 
-    def _generate_recommendations(
-        self, common_errors: list[FormError], avg_quality: float
-    ) -> list[str]:
+    def _generate_recommendations(self, lang: str, common_errors: list[FormError], avg_quality: float) -> list[str]:
         """Generate improvement recommendations based on errors."""
         recommendations = []
 
         # Quality-based recommendations
         if avg_quality < 50:
-            recommendations.append(
-                "Focus on proper form over speed. Take time to execute each rep correctly."
-            )
+            recommendations.append(t(lang, "recommendation.quality.low"))
         elif avg_quality < 75:
-            recommendations.append(
-                "Good effort! Focus on the specific form cues mentioned to improve further."
-            )
+            recommendations.append(t(lang, "recommendation.quality.mid"))
         else:
-            recommendations.append(
-                "Excellent form! Consider increasing difficulty or adding weight."
-            )
+            recommendations.append(t(lang, "recommendation.quality.high"))
 
         # Error-specific recommendations
         error_codes = {e.code for e in common_errors}
 
         if "KNEE_VALGUS" in error_codes:
-            recommendations.append(
-                "Work on hip external rotation strength. Try banded squats to reinforce proper knee tracking."
-            )
+            recommendations.append(t(lang, "recommendation.knee_valgus"))
 
         if "BACK_ROUNDED" in error_codes:
-            recommendations.append(
-                "Strengthen your core and practice hip hinges. Consider mobility work for your thoracic spine."
-            )
+            recommendations.append(t(lang, "recommendation.back_rounded"))
 
         if "HIP_SAG" in error_codes:
-            recommendations.append(
-                "Focus on core engagement throughout the movement. Practice plank holds to build stability."
-            )
+            recommendations.append(t(lang, "recommendation.hip_sag"))
 
         if "INSUFFICIENT_DEPTH" in error_codes:
-            recommendations.append(
-                "Work on hip and ankle mobility to achieve better depth. Try goblet squats to practice the movement pattern."
-            )
+            recommendations.append(t(lang, "recommendation.insufficient_depth"))
 
         return recommendations[:4]  # Limit to 4 recommendations
 
     def _generate_adjustments(
         self,
+        lang: str,
         exercise_type: ExerciseType,
         common_errors: list[FormError],
         avg_quality: float,
@@ -231,18 +220,18 @@ class SessionManager:
             adjustments.append(
                 ExerciseAdjustment(
                     category="load",
-                    title="Reduce the target load for the next session",
-                    description="Your form quality is still unstable under the current workload.",
-                    action="Reduce target reps by about 20% or slow the pace until your quality stays above 75%.",
+                    title=t(lang, "adjustment.load.reduce.title"),
+                    description=t(lang, "adjustment.load.reduce.description"),
+                    action=t(lang, "adjustment.load.reduce.action"),
                 )
             )
         elif avg_quality >= 85 and last_rep_quality >= 85:
             adjustments.append(
                 ExerciseAdjustment(
                     category="load",
-                    title="Progress conservatively",
-                    description="Your recent reps are stable enough for a small progression.",
-                    action="Increase reps slightly next session or add a harder variation only if form stays consistent.",
+                    title=t(lang, "adjustment.load.progress.title"),
+                    description=t(lang, "adjustment.load.progress.description"),
+                    action=t(lang, "adjustment.load.progress.action"),
                 )
             )
 
@@ -250,9 +239,9 @@ class SessionManager:
             adjustments.append(
                 ExerciseAdjustment(
                     category="variation",
-                    title="Use a more stable lower-body variation",
-                    description="Knee tracking is collapsing under the current pattern.",
-                    action="Switch the next set to assisted squats, goblet squats, or split squats with a mini-band cue.",
+                    title=t(lang, "adjustment.variation.knee_valgus.title"),
+                    description=t(lang, "adjustment.variation.knee_valgus.description"),
+                    action=t(lang, "adjustment.variation.knee_valgus.action"),
                 )
             )
 
@@ -260,9 +249,9 @@ class SessionManager:
             adjustments.append(
                 ExerciseAdjustment(
                     category="mobility",
-                    title="Short mobility block before repeating the exercise",
-                    description="Depth is limited more by range of motion than by effort.",
-                    action="Add 2-3 minutes of ankle and hip mobility, then retry with a box squat or controlled tempo reps.",
+                    title=t(lang, "adjustment.mobility.depth.title"),
+                    description=t(lang, "adjustment.mobility.depth.description"),
+                    action=t(lang, "adjustment.mobility.depth.action"),
                 )
             )
 
@@ -270,24 +259,24 @@ class SessionManager:
             adjustments.append(
                 ExerciseAdjustment(
                     category="tempo",
-                    title="Use a slower technique-focused variation",
-                    description="Trunk position is breaking down during the movement.",
-                    action="Use bodyweight or lighter reps with a 3-second lowering phase and pause to reinforce bracing.",
+                    title=t(lang, "adjustment.tempo.trunk.title"),
+                    description=t(lang, "adjustment.tempo.trunk.description"),
+                    action=t(lang, "adjustment.tempo.trunk.action"),
                 )
             )
 
         if "HIP_SAG" in error_codes or "HIP_PIKE" in error_codes:
             regression = (
-                "incline push-ups"
+                t(lang, "adjustment.variation.core_regression.incline_pushups")
                 if exercise_type == ExerciseType.PUSHUP
-                else "short plank holds"
+                else t(lang, "adjustment.variation.core_regression.short_planks")
             )
             adjustments.append(
                 ExerciseAdjustment(
                     category="variation",
-                    title="Regress to a more controllable core variation",
-                    description="Your trunk is not staying stable in the current version.",
-                    action=f"Move to {regression} and rebuild a straight body line before returning to the full exercise.",
+                    title=t(lang, "adjustment.variation.core_regression.title"),
+                    description=t(lang, "adjustment.variation.core_regression.description"),
+                    action=t(lang, "adjustment.variation.core_regression.action", regression=regression),
                 )
             )
 
@@ -295,9 +284,9 @@ class SessionManager:
             adjustments.append(
                 ExerciseAdjustment(
                     category="technique",
-                    title="Narrow the pushing pattern",
-                    description="Upper-arm position is too wide to stay efficient and safe.",
-                    action="Bring your hands slightly closer and use slower reps to keep elbows near 45 degrees.",
+                    title=t(lang, "adjustment.technique.elbow_flare.title"),
+                    description=t(lang, "adjustment.technique.elbow_flare.description"),
+                    action=t(lang, "adjustment.technique.elbow_flare.action"),
                 )
             )
 
@@ -305,9 +294,9 @@ class SessionManager:
             adjustments.append(
                 ExerciseAdjustment(
                     category="variation",
-                    title="Shorten the range and reset stance",
-                    description="The lunge setup is too aggressive for stable mechanics.",
-                    action="Use a shorter lunge depth and a slightly longer stance until balance and torso position improve.",
+                    title=t(lang, "adjustment.variation.lunge_setup.title"),
+                    description=t(lang, "adjustment.variation.lunge_setup.description"),
+                    action=t(lang, "adjustment.variation.lunge_setup.action"),
                 )
             )
 
@@ -315,9 +304,9 @@ class SessionManager:
             adjustments.append(
                 ExerciseAdjustment(
                     category="technique",
-                    title="Maintain the current progression",
-                    description="No major compensations dominated this session.",
-                    action="Repeat the same exercise setup next time and focus on keeping the same quality level.",
+                    title=t(lang, "adjustment.technique.maintain.title"),
+                    description=t(lang, "adjustment.technique.maintain.description"),
+                    action=t(lang, "adjustment.technique.maintain.action"),
                 )
             )
 

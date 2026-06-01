@@ -9,11 +9,13 @@ import { Sidebar } from "@/components/Sidebar";
 import { MobileNav } from "@/components/MobileNav";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
+import { useI18n } from "@/contexts/I18nContext";
 
 function DashboardContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isAuthenticated, loading } = useAuth();
   const { collapsed } = useSidebar();
+  const { t } = useI18n();
   const [isMobile, setIsMobile] = useState(false);
   const pathname = usePathname();
 
@@ -44,7 +46,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen items-center justify-center">
         <div className="text-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
-          <p className="text-muted-foreground">Loading...</p>
+          <p className="text-muted-foreground">{t("common.loading")}</p>
         </div>
       </div>
     );
@@ -53,7 +55,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) {
     return (
       <div className="flex h-screen items-center justify-center">
-        Redirecting...
+        {t("common.redirecting")}
       </div>
     );
   }
@@ -80,19 +82,19 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       )}>
 
         {/* Mobile Header */}
-        <div className="lg:hidden sticky top-0 z-40 bg-white border-b border-gray-200 px-4 py-3">
+        <div className="lg:hidden sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur px-4 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#3B82F6] to-[#22D3EE] flex items-center justify-center">
                 <span className="text-white font-bold text-sm">AI</span>
               </div>
-              <span className="font-semibold text-lg">AI Gym Pro</span>
+              <span className="font-semibold text-lg">{t("app.name")}</span>
             </div>
           </div>
         </div>
 
         <main className={cn(
-          "flex-1 overflow-y-auto bg-gray-50/50",
+          "flex-1 overflow-y-auto bg-muted/30",
           isMobile && "pb-20" // Add padding for mobile nav
         )}>
           <div className="container mx-auto px-4 py-4 md:py-6 lg:px-8 max-w-7xl">

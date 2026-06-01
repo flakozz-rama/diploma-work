@@ -57,7 +57,7 @@ public class StorageService {
 
     public FileUploadResponse upload(MultipartFile file, UUID userId, String category) {
         if (file == null || file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.file_required");
         }
 
         ensureBucketExists();
@@ -77,7 +77,7 @@ public class StorageService {
             s3Client.putObject(putObjectRequest, RequestBody.fromBytes(file.getBytes()));
             return new FileUploadResponse(key, publicBaseUrl + "/" + key, file.getContentType(), file.getSize());
         } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "error.failed_to_read_file");
         }
     }
 
@@ -121,10 +121,10 @@ public class StorageService {
 
     public FileUploadResponse createImageVariant(String key, Integer maxWidth, Integer maxHeight, boolean force) {
         if (key == null || key.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key is required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.key_required");
         }
         if ((maxWidth == null || maxWidth <= 0) && (maxHeight == null || maxHeight <= 0)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "maxWidth or maxHeight is required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.max_width_or_height_required");
         }
 
         ensureBucketExists();
@@ -133,7 +133,7 @@ public class StorageService {
         boolean png = ".png".equals(extension);
         boolean jpeg = ".jpg".equals(extension) || ".jpeg".equals(extension);
         if (!png && !jpeg) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported image type (png/jpg only)");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.unsupported_image_type");
         }
 
         String outputExt = png ? ".png" : ".jpg";
@@ -157,17 +157,17 @@ public class StorageService {
         try {
             objectBytes = s3Client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build());
         } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Source image not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "error.source_image_not_found");
         }
 
         BufferedImage input;
         try {
             input = ImageIO.read(new ByteArrayInputStream(objectBytes.asByteArray()));
         } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.invalid_image");
         }
         if (input == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.invalid_image");
         }
 
         int targetWidth;
@@ -207,10 +207,10 @@ public class StorageService {
         try {
             boolean wrote = ImageIO.write(output, png ? "png" : "jpeg", baos);
             if (!wrote) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image format not supported");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.image_format_not_supported");
             }
         } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to resize image");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "error.failed_to_resize_image");
         }
         byte[] bytes = baos.toByteArray();
 
@@ -227,13 +227,13 @@ public class StorageService {
 
     public void deleteObject(String key) {
         if (key == null || key.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key is required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.key_required");
         }
         ensureBucketExists();
         try {
             s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
         } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to delete object");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "error.failed_to_delete_object");
         }
     }
 

@@ -8,6 +8,7 @@ from app.logic.exercises.base import BaseExerciseAnalyzer
 from app.logic.phases import PhaseDetector
 from app.logic.thresholds import PushupThresholds
 from app.pose.types import LandmarkIndex, Point3D
+from app.i18n import t
 from app.schemas import ExerciseType, Facing, FormError, JointAngles, Phase
 
 
@@ -16,9 +17,9 @@ class PushupAnalyzer(BaseExerciseAnalyzer):
 
     exercise_type = ExerciseType.PUSHUP
 
-    def __init__(self):
+    def __init__(self, lang: str | None = None):
         self.thresholds = PushupThresholds()
-        super().__init__()
+        super().__init__(lang=lang)
 
     def _create_phase_detector(self) -> PhaseDetector:
         return PhaseDetector(
@@ -107,7 +108,7 @@ class PushupAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=PUSHUP_HIP_SAG.code,
                     severity=PUSHUP_HIP_SAG.severity,
-                    message=PUSHUP_HIP_SAG.message,
+                    message=t(self.lang, PUSHUP_HIP_SAG.message_key),
                     affected_joints=PUSHUP_HIP_SAG.affected_joints,
                 )
             )
@@ -116,7 +117,7 @@ class PushupAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=PUSHUP_HIP_PIKE.code,
                     severity=PUSHUP_HIP_PIKE.severity,
-                    message=PUSHUP_HIP_PIKE.message,
+                    message=t(self.lang, PUSHUP_HIP_PIKE.message_key),
                     affected_joints=PUSHUP_HIP_PIKE.affected_joints,
                 )
             )
@@ -129,7 +130,7 @@ class PushupAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=PUSHUP_INSUFFICIENT_DEPTH.code,
                         severity=PUSHUP_INSUFFICIENT_DEPTH.severity,
-                        message=PUSHUP_INSUFFICIENT_DEPTH.message,
+                        message=t(self.lang, PUSHUP_INSUFFICIENT_DEPTH.message_key),
                         affected_joints=PUSHUP_INSUFFICIENT_DEPTH.affected_joints,
                     )
                 )
@@ -143,7 +144,7 @@ class PushupAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=PUSHUP_ELBOW_FLARE.code,
                         severity=PUSHUP_ELBOW_FLARE.severity,
-                        message=PUSHUP_ELBOW_FLARE.message,
+                        message=t(self.lang, PUSHUP_ELBOW_FLARE.message_key),
                         affected_joints=PUSHUP_ELBOW_FLARE.affected_joints,
                     )
                 )

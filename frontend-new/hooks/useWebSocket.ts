@@ -5,6 +5,7 @@ import { getAiBaseUrl } from '@/lib/config';
 
 interface UseWebSocketOptions {
   sessionId?: string;
+  lang?: 'ru' | 'en' | 'kz';
   onConnect?: () => void;
   onDisconnect?: () => void;
   onError?: (error: Event) => void;
@@ -63,6 +64,7 @@ type WSMessage = AnalysisResult | ErrorMessage | SessionEndMessage | { type: 'po
 export function useWebSocket(options: UseWebSocketOptions = {}) {
   const {
     sessionId,
+    lang,
     onConnect,
     onDisconnect,
     onError,
@@ -87,15 +89,16 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
       u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
       const basePath = u.pathname.replace(/\/+$/, "");
       u.pathname = `${basePath}/ws/session/${sid}`;
-      u.search = "";
+      u.search = lang ? `?lang=${encodeURIComponent(lang)}` : "";
       u.hash = "";
       return u.toString();
     } catch {
       // Fallback: assume it's already a WS base like "wss://host/ai" or "ws://localhost:8000"
       const trimmed = base.replace(/\/+$/, "");
-      return `${trimmed}/ws/session/${sid}`;
+      const qs = lang ? `?lang=${encodeURIComponent(lang)}` : "";
+      return `${trimmed}/ws/session/${sid}${qs}`;
     }
-  }, []);
+  }, [lang]);
 
   const connect = useCallback(() => {
     if (!sessionId) {

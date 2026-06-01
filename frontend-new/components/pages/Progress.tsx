@@ -12,9 +12,11 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/contexts/I18nContext";
 
 export function Progress() {
   const router = useRouter();
+  const { t } = useI18n();
   const [progressData, setProgressData] = useState<ProgressResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState<'week' | 'month' | 'year'>('week');
@@ -43,10 +45,10 @@ export function Progress() {
     return (
       <EmptyState
         icon={Dumbbell}
-        title="No progress data yet"
-        description="Start your first workout to see your progress and statistics here."
+        title={t("progress.empty.title")}
+        description={t("progress.empty.description")}
         action={{
-          label: "Browse Workouts",
+          label: t("progress.empty.action"),
           onClick: () => router.push("/workouts"),
         }}
       />
@@ -75,8 +77,8 @@ export function Progress() {
   return (
     <div className="space-y-6 md:space-y-8">
       <div>
-        <h1 className="text-2xl md:text-3xl font-bold mb-2">Progress & Analytics</h1>
-        <p className="text-sm md:text-base text-muted-foreground">Track your fitness journey and achievements</p>
+        <h1 className="text-2xl md:text-3xl font-bold mb-2">{t("progress.title")}</h1>
+        <p className="text-sm md:text-base text-muted-foreground">{t("progress.subtitle")}</p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -88,7 +90,7 @@ export function Progress() {
             className={cn(timeRange === range && "gradient-primary text-white")}
             onClick={() => setTimeRange(range)}
           >
-            {range[0].toUpperCase() + range.slice(1)}
+            {t(`progress.range.${range}`)}
           </Button>
         ))}
       </div>
@@ -97,14 +99,14 @@ export function Progress() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Workouts</CardTitle>
+            <CardTitle className="text-sm font-medium">{t("progress.stats.total_workouts")}</CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.totalWorkouts}</div>
             <p className="text-xs text-muted-foreground">
               <span className="text-green-500 flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" /> Keep it up!
+                <TrendingUp className="h-3 w-3" /> {t("progress.stats.keep_it_up")}
               </span>
             </p>
           </CardContent>
@@ -112,27 +114,29 @@ export function Progress() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Streak</CardTitle>
+            <CardTitle className="text-sm font-medium">{t("progress.stats.streak")}</CardTitle>
             <Calendar className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.currentStreak} days</div>
+            <div className="text-2xl font-bold">
+              {stats.currentStreak} {t("progress.stats.days")}
+            </div>
             <p className="text-xs text-muted-foreground">
-              Keep it up!
+              {t("progress.stats.keep_it_up")}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg Quality</CardTitle>
+            <CardTitle className="text-sm font-medium">{t("progress.stats.avg_quality")}</CardTitle>
             <Target className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{Math.round(stats.averageQuality)}%</div>
             <p className="text-xs text-muted-foreground">
               <span className="text-green-500 flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" /> Great form!
+                <TrendingUp className="h-3 w-3" /> {t("progress.stats.great_form")}
               </span>
             </p>
           </CardContent>
@@ -140,13 +144,13 @@ export function Progress() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Reps</CardTitle>
+            <CardTitle className="text-sm font-medium">{t("progress.stats.total_reps")}</CardTitle>
             <Award className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.totalReps}</div>
             <p className="text-xs text-muted-foreground">
-              All time
+              {t("progress.stats.all_time")}
             </p>
           </CardContent>
         </Card>
@@ -155,17 +159,17 @@ export function Progress() {
       {/* Charts */}
       <Tabs defaultValue="reps" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="reps">Daily Reps</TabsTrigger>
-          <TabsTrigger value="quality">Quality Trend</TabsTrigger>
-          {pieData.length > 0 && <TabsTrigger value="distribution">Exercise Distribution</TabsTrigger>}
+          <TabsTrigger value="reps">{t("progress.tabs.reps")}</TabsTrigger>
+          <TabsTrigger value="quality">{t("progress.tabs.quality")}</TabsTrigger>
+          {pieData.length > 0 && <TabsTrigger value="distribution">{t("progress.tabs.distribution")}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="reps" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Daily Reps Progress</CardTitle>
+              <CardTitle>{t("progress.reps.title")}</CardTitle>
               <CardDescription>
-                {timeRange === "year" ? "Reps completed per month" : "Reps completed per day"}
+                {timeRange === "year" ? t("progress.reps.desc_year") : t("progress.reps.desc_default")}
               </CardDescription>
             </CardHeader>
             <CardContent className="h-[400px]">
@@ -182,7 +186,7 @@ export function Progress() {
                 </ResponsiveContainer>
               ) : (
                 <div className="flex items-center justify-center h-full text-muted-foreground">
-                  No data available for this period
+                  {t("progress.reps.no_data")}
                 </div>
               )}
             </CardContent>
@@ -192,9 +196,9 @@ export function Progress() {
         <TabsContent value="quality" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Quality Trend Over Time</CardTitle>
+              <CardTitle>{t("progress.quality.title")}</CardTitle>
               <CardDescription>
-                {timeRange === "year" ? "Average quality by month" : "Track your form improvement"}
+                {timeRange === "year" ? t("progress.quality.desc_year") : t("progress.quality.desc_default")}
               </CardDescription>
             </CardHeader>
             <CardContent className="h-[400px]">
@@ -206,12 +210,12 @@ export function Progress() {
                     <YAxis domain={[0, 100]} />
                     <Tooltip />
                     <Legend />
-                    <Bar dataKey="quality" fill="#3B82F6" name="Quality (%)" />
+                    <Bar dataKey="quality" fill="#3B82F6" name={t("progress.quality.legend")} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
                 <div className="flex items-center justify-center h-full text-muted-foreground">
-                  No quality data available
+                  {t("progress.quality.no_data")}
                 </div>
               )}
             </CardContent>
@@ -222,8 +226,8 @@ export function Progress() {
           <TabsContent value="distribution" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Exercise Distribution</CardTitle>
-                <CardDescription>Breakdown of exercises in your routine</CardDescription>
+                <CardTitle>{t("progress.distribution.title")}</CardTitle>
+                <CardDescription>{t("progress.distribution.description")}</CardDescription>
               </CardHeader>
               <CardContent className="h-[400px] flex items-center justify-center">
                 <ResponsiveContainer width="100%" height="100%">

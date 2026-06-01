@@ -9,6 +9,7 @@ from app.logic.features import calculate_knee_over_toe, calculate_knee_valgus
 from app.logic.phases import PhaseDetector
 from app.logic.thresholds import LungeThresholds
 from app.pose.types import LandmarkIndex, Point3D
+from app.i18n import t
 from app.schemas import ExerciseType, Facing, FormError, JointAngles, Phase
 
 
@@ -17,9 +18,9 @@ class LungeAnalyzer(BaseExerciseAnalyzer):
 
     exercise_type = ExerciseType.LUNGE
 
-    def __init__(self):
+    def __init__(self, lang: str | None = None):
         self.thresholds = LungeThresholds()
-        super().__init__()
+        super().__init__(lang=lang)
         self._leading_leg = "left"  # Track which leg is forward
 
     def _create_phase_detector(self) -> PhaseDetector:
@@ -89,7 +90,7 @@ class LungeAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=LUNGE_KNEE_OVER_TOE.code,
                     severity=LUNGE_KNEE_OVER_TOE.severity,
-                    message=LUNGE_KNEE_OVER_TOE.message,
+                    message=t(self.lang, LUNGE_KNEE_OVER_TOE.message_key),
                     affected_joints=[f"{self._leading_leg}_knee"],
                 )
             )
@@ -101,7 +102,7 @@ class LungeAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=LUNGE_KNEE_VALGUS.code,
                     severity=LUNGE_KNEE_VALGUS.severity,
-                    message=LUNGE_KNEE_VALGUS.message,
+                    message=t(self.lang, LUNGE_KNEE_VALGUS.message_key),
                     affected_joints=[f"{self._leading_leg}_knee"],
                 )
             )
@@ -114,7 +115,7 @@ class LungeAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=LUNGE_TORSO_LEAN.code,
                         severity=LUNGE_TORSO_LEAN.severity,
-                        message=LUNGE_TORSO_LEAN.message,
+                        message=t(self.lang, LUNGE_TORSO_LEAN.message_key),
                         affected_joints=LUNGE_TORSO_LEAN.affected_joints,
                     )
                 )
@@ -128,7 +129,7 @@ class LungeAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=LUNGE_BACK_KNEE_HIGH.code,
                     severity=LUNGE_BACK_KNEE_HIGH.severity,
-                    message=LUNGE_BACK_KNEE_HIGH.message,
+                    message=t(self.lang, LUNGE_BACK_KNEE_HIGH.message_key),
                     affected_joints=[f"{back_leg}_knee"],
                 )
             )

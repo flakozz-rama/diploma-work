@@ -103,8 +103,10 @@ class FramePipeline:
             for lm in landmarks
         ]
 
-        # Store in session
-        session.frame_analyses.append(analysis)
+        # Track duration without storing every frame (keeps WS sessions lightweight).
+        if session.first_timestamp_ms is None:
+            session.first_timestamp_ms = timestamp_ms
+        session.last_timestamp_ms = timestamp_ms
         session.total_frames += 1
         session.update_activity()
 
@@ -154,8 +156,9 @@ class FramePipeline:
             for lm in landmarks
         ]
 
-        # Store
-        session.frame_analyses.append(analysis)
+        if session.first_timestamp_ms is None:
+            session.first_timestamp_ms = timestamp_ms
+        session.last_timestamp_ms = timestamp_ms
         session.total_frames += 1
         session.update_activity()
 

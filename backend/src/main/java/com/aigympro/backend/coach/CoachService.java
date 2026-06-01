@@ -20,10 +20,10 @@ import com.aigympro.backend.session.WorkoutSessionEntity;
 import com.aigympro.backend.session.WorkoutSessionRepository;
 import com.aigympro.backend.workout.WorkoutPlanEntity;
 import com.aigympro.backend.workout.WorkoutPlanRepository;
+import com.aigympro.backend.i18n.LocalizedResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -151,7 +151,7 @@ public class CoachService {
     @Transactional(readOnly = true)
     public CoachClientDetailResponse getClient(UUID userId) {
         userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.client_not_found"));
 
         List<ConsultationEntity> consultations = consultationRepository.findByRequesterUserIdWithUsersOrderByCreatedAtDesc(userId);
         List<WorkoutSessionEntity> sessions = workoutSessionRepository.findCompletedWithWorkoutAndSetsByUserId(userId);
@@ -238,7 +238,7 @@ public class CoachService {
     @Transactional(readOnly = true)
     public List<CoachClientProgramResponse> getClientPrograms(UUID clientUserId) {
         userRepository.findById(clientUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.client_not_found"));
 
         return coachClientProgramRepository.findByClientUserIdOrderByAssignedAtDesc(clientUserId).stream()
             .map(program -> new CoachClientProgramResponse(
@@ -259,16 +259,16 @@ public class CoachService {
     @Transactional
     public CoachClientProgramResponse createClientProgram(UUID coachUserId, UUID clientUserId, CoachClientProgramCreateRequest request) {
         var coachUser = userRepository.findById(coachUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coach not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.coach_not_found"));
         var clientUser = userRepository.findById(clientUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.client_not_found"));
 
         WorkoutPlanEntity plan = workoutPlanRepository.findById(request.workoutPlanId())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout plan not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.workout_plan_not_found"));
 
         boolean coachCanAssign = plan.isPublic() || (plan.getUser() != null && plan.getUser().getId().equals(coachUserId));
         if (!coachCanAssign) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot assign this workout plan");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.cannot_assign_workout_plan");
         }
 
         coachClientProgramRepository.archiveActivePrograms(clientUserId);
@@ -300,9 +300,9 @@ public class CoachService {
     @Transactional
     public CoachClientNoteResponse createClientNote(UUID coachUserId, UUID clientUserId, com.aigympro.backend.coach.dto.CoachClientNoteCreateRequest request) {
         var coachUser = userRepository.findById(coachUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coach not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.coach_not_found"));
         var clientUser = userRepository.findById(clientUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.client_not_found"));
 
         CoachClientNoteEntity note = new CoachClientNoteEntity();
         note.setCoachUser(coachUser);
@@ -317,9 +317,9 @@ public class CoachService {
     @Transactional
     public CoachClientTaskResponse createClientTask(UUID coachUserId, UUID clientUserId, com.aigympro.backend.coach.dto.CoachClientTaskCreateRequest request) {
         var coachUser = userRepository.findById(coachUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coach not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.coach_not_found"));
         var clientUser = userRepository.findById(clientUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.client_not_found"));
 
         CoachClientTaskEntity task = new CoachClientTaskEntity();
         task.setCoachUser(coachUser);
@@ -335,9 +335,9 @@ public class CoachService {
     @Transactional
     public CoachClientTaskResponse updateClientTask(UUID coachUserId, UUID taskId, com.aigympro.backend.coach.dto.CoachClientTaskUpdateRequest request) {
         CoachClientTaskEntity task = coachClientTaskRepository.findById(taskId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.task_not_found"));
         if (!task.getCoachUser().getId().equals(coachUserId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.forbidden");
         }
         if (request.title() != null) task.setTitle(request.title().trim());
         if (request.description() != null) task.setDescription(request.description());

@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException, status
 
 from app.config import Settings, get_settings
+from app.i18n import normalize_lang, t
 
 
 def get_settings_dep() -> Settings:
@@ -17,12 +18,16 @@ SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
 _pose_backend = None
 
 
-def get_pose_backend():
+def get_pose_backend(
+    x_lang: str | None = Header(default=None, alias="X-Lang"),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+):
     """Get the initialized pose estimation backend."""
     if _pose_backend is None:
+        lang = normalize_lang(x_lang or accept_language)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Pose estimation backend not initialized",
+            detail=t(lang, "error.pose_backend_not_initialized"),
         )
     return _pose_backend
 
@@ -40,12 +45,16 @@ PoseBackendDep = Annotated[object, Depends(get_pose_backend)]
 _session_manager = None
 
 
-def get_session_manager():
+def get_session_manager(
+    x_lang: str | None = Header(default=None, alias="X-Lang"),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+):
     """Get the session manager instance."""
     if _session_manager is None:
+        lang = normalize_lang(x_lang or accept_language)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Session manager not initialized",
+            detail=t(lang, "error.session_manager_not_initialized"),
         )
     return _session_manager
 
@@ -63,12 +72,16 @@ SessionManagerDep = Annotated[object, Depends(get_session_manager)]
 _exercise_registry = None
 
 
-def get_exercise_registry():
+def get_exercise_registry(
+    x_lang: str | None = Header(default=None, alias="X-Lang"),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+):
     """Get the exercise analyzer registry."""
     if _exercise_registry is None:
+        lang = normalize_lang(x_lang or accept_language)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Exercise registry not initialized",
+            detail=t(lang, "error.exercise_registry_not_initialized"),
         )
     return _exercise_registry
 
@@ -85,6 +98,8 @@ ExerciseRegistryDep = Annotated[object, Depends(get_exercise_registry)]
 def verify_api_key(
     settings: SettingsDep,
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+    x_lang: str | None = Header(default=None, alias="X-Lang"),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
 ) -> None:
     """
     Optional API key protection.
@@ -95,9 +110,10 @@ def verify_api_key(
     if not settings.api_key:
         return
     if not x_api_key or x_api_key != settings.api_key:
+        lang = normalize_lang(x_lang or accept_language)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid API key",
+            detail=t(lang, "error.invalid_api_key"),
         )
 
 

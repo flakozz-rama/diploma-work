@@ -1,6 +1,7 @@
 package com.aigympro.backend.consultation.ws;
 
 import com.aigympro.backend.auth.JwtService;
+import com.aigympro.backend.i18n.LocaleSupport;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -36,6 +37,17 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
             String token = null;
             if (request instanceof ServletServerHttpRequest servletReq) {
                 HttpServletRequest httpReq = servletReq.getServletRequest();
+                // Persist locale for WS error message localization.
+                // Priority: ?lang=... -> X-Lang -> Accept-Language -> default.
+                String lang = httpReq.getParameter("lang");
+                if (lang == null || lang.isBlank()) {
+                    lang = httpReq.getHeader("X-Lang");
+                }
+                if (lang == null || lang.isBlank()) {
+                    String al = httpReq.getHeader(HttpHeaders.ACCEPT_LANGUAGE);
+                    lang = (al == null || al.isBlank()) ? null : al.split(",")[0].trim();
+                }
+                attributes.put("locale", LocaleSupport.normalize(lang == null ? null : java.util.Locale.forLanguageTag(lang)).toLanguageTag());
 
                 // Authorization header (optional)
                 String auth = httpReq.getHeader(HttpHeaders.AUTHORIZATION);

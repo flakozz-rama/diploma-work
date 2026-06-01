@@ -41,7 +41,7 @@ export function addNavigationListener(handler: (detail: NavigateEventDetail) => 
 
 export type NavItem = {
   id: string;
-  label: string;
+  labelKey: string;
   href: string;
   icon: any;
 };
@@ -53,20 +53,20 @@ function hasRole(user: UserInfo | null, role: string) {
 
 export function getNavItems(user: UserInfo | null): NavItem[] {
   const items: NavItem[] = [
-    { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-    { id: "workouts", label: "Workouts", href: "/workouts", icon: ClipboardList },
-    { id: "ai-camera", label: "AI Camera", href: "/ai-camera", icon: Camera },
-    { id: "progress", label: "Progress", href: "/progress", icon: BarChart3 },
-    { id: "nutrition", label: "Nutrition", href: "/nutrition", icon: Utensils },
-    { id: "consultations", label: "Consultations", href: "/consultations", icon: Video },
-    { id: "profile", label: "Profile", href: "/profile", icon: UserIcon },
+    { id: "dashboard", labelKey: "nav.dashboard", href: "/dashboard", icon: LayoutDashboard },
+    { id: "workouts", labelKey: "nav.workouts", href: "/workouts", icon: ClipboardList },
+    { id: "ai-camera", labelKey: "nav.ai_camera", href: "/ai-camera", icon: Camera },
+    { id: "progress", labelKey: "nav.progress", href: "/progress", icon: BarChart3 },
+    { id: "nutrition", labelKey: "nav.nutrition", href: "/nutrition", icon: Utensils },
+    { id: "consultations", labelKey: "nav.consultations", href: "/consultations", icon: Video },
+    { id: "profile", labelKey: "nav.profile", href: "/profile", icon: UserIcon },
   ];
 
-  if (hasRole(user, "COACH")) items.push({ id: "coach", label: "Coach", href: "/coach-dashboard", icon: MessageCircle });
-  if (hasRole(user, "SUPPORT")) items.push({ id: "support", label: "Support", href: "/support-dashboard", icon: Shield });
+  if (hasRole(user, "COACH")) items.push({ id: "coach", labelKey: "nav.coach", href: "/coach-dashboard", icon: MessageCircle });
+  if (hasRole(user, "SUPPORT")) items.push({ id: "support", labelKey: "nav.support", href: "/support-dashboard", icon: Shield });
   if (hasRole(user, "ADMIN")) {
-    items.push({ id: "admin-users", label: "Admin users", href: "/admin-users", icon: Users });
-    items.push({ id: "admin-content", label: "Admin content", href: "/admin-content", icon: Shield });
+    items.push({ id: "admin-users", labelKey: "nav.admin_users", href: "/admin-users", icon: Users });
+    items.push({ id: "admin-content", labelKey: "nav.admin_content", href: "/admin-content", icon: Shield });
   }
 
   return items;

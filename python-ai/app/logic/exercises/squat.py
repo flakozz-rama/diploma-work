@@ -9,6 +9,7 @@ from app.logic.features import calculate_knee_valgus
 from app.logic.phases import PhaseDetector
 from app.logic.thresholds import SquatThresholds
 from app.pose.types import LandmarkIndex, Point3D
+from app.i18n import t
 from app.schemas import ExerciseType, Facing, FormError, JointAngles, Phase
 
 
@@ -17,9 +18,9 @@ class SquatAnalyzer(BaseExerciseAnalyzer):
 
     exercise_type = ExerciseType.SQUAT
 
-    def __init__(self):
+    def __init__(self, lang: str | None = None):
         self.thresholds = SquatThresholds()
-        super().__init__()
+        super().__init__(lang=lang)
 
     def _create_phase_detector(self) -> PhaseDetector:
         return PhaseDetector(
@@ -105,7 +106,7 @@ class SquatAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=SQUAT_KNEE_VALGUS.code,
                     severity=SQUAT_KNEE_VALGUS.severity,
-                    message=SQUAT_KNEE_VALGUS.message,
+                    message=t(self.lang, SQUAT_KNEE_VALGUS.message_key),
                     affected_joints=SQUAT_KNEE_VALGUS.affected_joints,
                 )
             )
@@ -118,7 +119,7 @@ class SquatAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=SQUAT_INSUFFICIENT_DEPTH.code,
                         severity=SQUAT_INSUFFICIENT_DEPTH.severity,
-                        message=SQUAT_INSUFFICIENT_DEPTH.message,
+                        message=t(self.lang, SQUAT_INSUFFICIENT_DEPTH.message_key),
                         affected_joints=SQUAT_INSUFFICIENT_DEPTH.affected_joints,
                     )
                 )
@@ -131,7 +132,7 @@ class SquatAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=SQUAT_EXCESSIVE_FORWARD_LEAN.code,
                         severity=SQUAT_EXCESSIVE_FORWARD_LEAN.severity,
-                        message=SQUAT_EXCESSIVE_FORWARD_LEAN.message,
+                        message=t(self.lang, SQUAT_EXCESSIVE_FORWARD_LEAN.message_key),
                         affected_joints=SQUAT_EXCESSIVE_FORWARD_LEAN.affected_joints,
                     )
                 )
@@ -145,7 +146,7 @@ class SquatAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=SQUAT_BACK_ROUNDED.code,
                         severity=SQUAT_BACK_ROUNDED.severity,
-                        message=SQUAT_BACK_ROUNDED.message,
+                        message=t(self.lang, SQUAT_BACK_ROUNDED.message_key),
                         affected_joints=SQUAT_BACK_ROUNDED.affected_joints,
                     )
                 )

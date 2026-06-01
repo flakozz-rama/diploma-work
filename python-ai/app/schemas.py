@@ -120,6 +120,7 @@ class SessionCreate(BaseModel):
 
     exercise_type: ExerciseType
     user_id: UUID | None = None
+    lang: str | None = Field(None, description="UI language: ru|en|kz")
 
 
 class SessionInfo(BaseModel):

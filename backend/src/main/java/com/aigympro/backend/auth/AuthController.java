@@ -101,7 +101,7 @@ public class AuthController {
         }
 
         if (refreshToken == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No refresh token found");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.no_refresh_token_found");
         }
 
         AuthResponse authResponse = service.refresh(new RefreshRequest(refreshToken));
@@ -147,7 +147,7 @@ public class AuthController {
     @GetMapping("/me")
     public MeResponse me(Authentication auth){
         if (auth == null || !auth.isAuthenticated()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
         }
 
         Object principal = auth.getPrincipal();
@@ -158,7 +158,7 @@ public class AuthController {
         } else if (principal instanceof String s) {
             userId = UUID.fromString(s);
         } else {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
         }
 
         return service.me(userId);

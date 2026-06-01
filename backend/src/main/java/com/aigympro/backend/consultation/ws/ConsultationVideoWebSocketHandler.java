@@ -1,8 +1,10 @@
 package com.aigympro.backend.consultation.ws;
 
 import com.aigympro.backend.consultation.ConsultationService;
+import com.aigympro.backend.i18n.LocaleSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.context.MessageSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -31,13 +33,15 @@ public class ConsultationVideoWebSocketHandler extends TextWebSocketHandler {
 
     private final ObjectMapper objectMapper;
     private final ConsultationService consultationService;
+    private final MessageSource messages;
 
     // consultationId -> sessions
     private final Map<UUID, CopyOnWriteArrayList<WebSocketSession>> rooms = new ConcurrentHashMap<>();
 
-    public ConsultationVideoWebSocketHandler(ObjectMapper objectMapper, ConsultationService consultationService) {
+    public ConsultationVideoWebSocketHandler(ObjectMapper objectMapper, ConsultationService consultationService, MessageSource messages) {
         this.objectMapper = objectMapper;
         this.consultationService = consultationService;
+        this.messages = messages;
     }
 
     @Override
@@ -90,7 +94,7 @@ public class ConsultationVideoWebSocketHandler extends TextWebSocketHandler {
         String to = node.path("to").asText("");
 
         if (!List.of("offer", "answer", "ice", "hangup").contains(type)) {
-            sendError(session, "UNKNOWN_MESSAGE", "Unknown message type");
+            sendError(session, "UNKNOWN_MESSAGE", "error.ws_unknown_message_type");
             return;
         }
 
@@ -154,13 +158,21 @@ public class ConsultationVideoWebSocketHandler extends TextWebSocketHandler {
 
     private void sendError(WebSocketSession session, String code, String message) {
         try {
+            String resolved = resolve(session, message);
             var payload = objectMapper.createObjectNode();
             payload.put("type", "error");
             payload.put("code", code);
-            payload.put("message", message);
+            payload.put("message", resolved);
             session.sendMessage(new TextMessage(payload.toString()));
         } catch (Exception ignored) {
         }
+    }
+
+    private String resolve(WebSocketSession session, String key) {
+        if (messages == null || key == null || !key.startsWith("error.")) return key;
+        Object localeAttr = session.getAttributes().get("locale");
+        var locale = LocaleSupport.normalize(localeAttr instanceof String s ? java.util.Locale.forLanguageTag(s) : java.util.Locale.forLanguageTag("ru"));
+        return messages.getMessage(key, null, key, locale);
     }
 
     private void sendToUser(UUID consultationId, String toUserId, JsonNode payload) {

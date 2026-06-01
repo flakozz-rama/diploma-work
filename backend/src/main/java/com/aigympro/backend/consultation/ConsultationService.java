@@ -14,10 +14,10 @@ import com.aigympro.backend.consultation.dto.ConsultationUpdateRequest;
 import com.aigympro.backend.profile.ProfileEntity;
 import com.aigympro.backend.profile.ProfileRepository;
 import com.aigympro.backend.notify.NotifyService;
+import com.aigympro.backend.i18n.LocalizedResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -67,7 +67,7 @@ public class ConsultationService {
     @Transactional
     public ConsultationResponse createConsultation(UUID userId, ConsultationCreateRequest request) {
         UserEntity requester = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         ConsultationEntity consultation = new ConsultationEntity();
         consultation.setRequesterUser(requester);
@@ -92,18 +92,18 @@ public class ConsultationService {
     @Transactional
     public ConsultationResponse updateConsultation(UUID currentUserId, List<String> roles, UUID id, ConsultationUpdateRequest request) {
         ConsultationEntity consultation = consultationRepository.findByIdWithUsers(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
 
         boolean staffView = roles.contains("COACH") || roles.contains("SUPPORT") || roles.contains("ADMIN");
         boolean ownerView = consultation.getRequesterUser().getId().equals(currentUserId);
 
         if (!staffView && !ownerView) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.forbidden");
         }
 
         if (request.status() != null) {
             if (!staffView && !"CANCELLED".equalsIgnoreCase(request.status())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only staff can change this status");
+                throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.consultation_only_staff_change_status");
             }
             consultation.setStatus(request.status().toUpperCase());
             createActivity(
@@ -117,7 +117,7 @@ public class ConsultationService {
 
         if (request.assignedRole() != null) {
             if (!staffView) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only staff can assign roles");
+                throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.consultation_only_staff_assign_roles");
             }
             consultation.setAssignedRole(request.assignedRole().toUpperCase());
             createActivity(
@@ -131,10 +131,10 @@ public class ConsultationService {
 
         if (request.assignedUserId() != null) {
             if (!staffView) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only staff can assign consultations");
+                throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.consultation_only_staff_assign_consultations");
             }
             UserEntity assignedUser = userRepository.findById(request.assignedUserId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assigned user not found"));
+                .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.assigned_user_not_found"));
             consultation.setAssignedUser(assignedUser);
             createActivity(
                 consultation,
@@ -150,7 +150,7 @@ public class ConsultationService {
 
         if (request.staffNotes() != null) {
             if (!staffView) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only staff can update notes");
+                throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.consultation_only_staff_update_notes");
             }
             consultation.setStaffNotes(request.staffNotes());
             createActivity(
@@ -164,14 +164,14 @@ public class ConsultationService {
 
         if (request.lastResponse() != null) {
             if (!staffView) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only staff can add a response");
+                throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.consultation_only_staff_add_response");
             }
             consultation.setLastResponse(request.lastResponse());
         }
 
         if (request.scheduledFor() != null) {
             if (!staffView) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only staff can schedule consultations");
+                throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.consultation_only_staff_schedule");
             }
             consultation.setScheduledFor(request.scheduledFor());
             consultation.setStatus("SCHEDULED");
@@ -190,7 +190,7 @@ public class ConsultationService {
     @Transactional(readOnly = true)
     public List<ConsultationMessageResponse> getMessages(UUID currentUserId, List<String> roles, UUID consultationId) {
         ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
         ensureConsultationAccess(consultation, currentUserId, roles);
 
         return consultationMessageRepository.findByConsultationIdOrderByCreatedAtAsc(consultationId).stream()
@@ -206,17 +206,17 @@ public class ConsultationService {
         ConsultationMessageCreateRequest request
     ) {
         ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
         ensureConsultationAccess(consultation, currentUserId, roles);
 
         boolean hasText = request.messageText() != null && !request.messageText().isBlank();
         boolean hasAttachment = request.attachmentUrl() != null && !request.attachmentUrl().isBlank();
         if (!hasText && !hasAttachment) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Message text or attachment is required");
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.message_text_or_attachment_required");
         }
 
         UserEntity author = userRepository.findById(currentUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         ConsultationMessageEntity message = new ConsultationMessageEntity();
         message.setConsultation(consultation);
@@ -266,7 +266,7 @@ public class ConsultationService {
     @Transactional(readOnly = true)
     public List<ConsultationActivityResponse> getActivity(UUID currentUserId, List<String> roles, UUID consultationId) {
         ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
         ensureConsultationAccess(consultation, currentUserId, roles);
 
         return consultationActivityRepository.findByConsultationIdOrderByCreatedAtAsc(consultationId).stream()
@@ -287,14 +287,14 @@ public class ConsultationService {
     @Transactional
     public ConsultationSlotResponse createSlot(UUID currentUserId, List<String> roles, ConsultationSlotCreateRequest request) {
         if (!(roles.contains("COACH") || roles.contains("SUPPORT") || roles.contains("ADMIN"))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.forbidden");
         }
         if (!request.endsAt().isAfter(request.startsAt())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End time must be after start time");
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.end_time_after_start_time");
         }
 
         UserEntity staffUser = userRepository.findById(currentUserId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         ConsultationSlotEntity slot = new ConsultationSlotEntity();
         slot.setStaffUser(staffUser);
@@ -317,7 +317,7 @@ public class ConsultationService {
         BookConsultationSlotRequest request
     ) {
         ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
         ensureConsultationAccess(consultation, currentUserId, roles);
 
         // If consultation already has a booked slot, free it first (reschedule flow).
@@ -328,12 +328,12 @@ public class ConsultationService {
         });
 
         ConsultationSlotEntity slot = consultationSlotRepository.findByIdWithDetails(request.slotId())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slot not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.slot_not_found"));
         if (!"AVAILABLE".equalsIgnoreCase(slot.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slot is not available");
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.slot_not_available");
         }
         if (!consultation.getCoachType().equalsIgnoreCase(slot.getCoachType())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slot type does not match consultation");
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.slot_type_mismatch");
         }
 
         slot.setStatus("BOOKED");
@@ -401,11 +401,11 @@ public class ConsultationService {
     @Transactional
     public ConsultationResponse cancelBooking(UUID currentUserId, List<String> roles, UUID consultationId) {
         ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
         ensureConsultationAccess(consultation, currentUserId, roles);
 
         ConsultationSlotEntity slot = consultationSlotRepository.findBookedByConsultationId(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No booking to cancel"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.no_booking_to_cancel"));
 
         slot.setStatus("AVAILABLE");
         slot.setReservedConsultation(null);
@@ -463,12 +463,12 @@ public class ConsultationService {
     @Transactional(readOnly = true)
     public String buildCalendarInvite(UUID currentUserId, List<String> roles, UUID consultationId) {
         ConsultationEntity consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
         ensureConsultationAccess(consultation, currentUserId, roles);
 
         OffsetDateTime start = consultation.getScheduledFor();
         if (start == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Consultation is not scheduled yet");
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.consultation_not_scheduled_yet");
         }
 
         OffsetDateTime end = consultationSlotRepository.findBookedByConsultationId(consultationId)
@@ -620,7 +620,7 @@ public class ConsultationService {
         boolean staffView = roles.contains("COACH") || roles.contains("SUPPORT") || roles.contains("ADMIN");
         boolean ownerView = consultation.getRequesterUser().getId().equals(currentUserId);
         if (!staffView && !ownerView) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.forbidden");
         }
     }
 

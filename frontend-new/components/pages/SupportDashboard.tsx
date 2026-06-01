@@ -21,8 +21,10 @@ import { LoadingSpinner } from "../ui/loading-spinner";
 import { toast } from "sonner";
 import { getWsBaseUrl } from "@/lib/config";
 import { getAccessToken } from "@/lib/auth-tokens";
+import { useI18n } from "@/contexts/I18nContext";
 
 export function SupportDashboard() {
+  const { t, localeTag } = useI18n();
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const [tickets, setTickets] = useState<ConsultationResponse[]>([]);
@@ -71,7 +73,7 @@ export function SupportDashboard() {
         setSelectedTicketId((current) => current ?? data[0]?.id ?? null);
       } catch (error) {
         console.error("Failed to load support tickets:", error);
-        toast.error("Failed to load support tickets");
+        toast.error(t("support.toast.load_tickets_failed"));
       } finally {
         setLoading(false);
       }
@@ -162,7 +164,7 @@ export function SupportDashboard() {
         void connectWs(selectedTicketId);
       } catch (error) {
         console.error("Failed to load ticket messages:", error);
-        toast.error("Failed to load ticket messages");
+        toast.error(t("support.toast.load_messages_failed"));
       } finally {
         setMessagesLoading(false);
       }
@@ -189,18 +191,18 @@ export function SupportDashboard() {
   const selectedTicket = tickets.find((ticket) => ticket.id === selectedTicketId) || null;
 
   const getPriority = (ticket: ConsultationResponse) => {
-    if (ticket.status === "PENDING") return "High";
-    if (ticket.status === "IN_PROGRESS") return "Medium";
-    return "Low";
+    if (ticket.status === "PENDING") return "high";
+    if (ticket.status === "IN_PROGRESS") return "medium";
+    return "low";
   };
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'High':
+      case 'high':
         return 'bg-[#EF4444] hover:bg-[#EF4444]';
-      case 'Medium':
+      case 'medium':
         return 'bg-[#F59E0B] hover:bg-[#F59E0B]';
-      case 'Low':
+      case 'low':
         return 'bg-[#10B981] hover:bg-[#10B981]';
       default:
         return 'bg-[#64748B] hover:bg-[#64748B]';
@@ -231,12 +233,12 @@ export function SupportDashboard() {
         lastResponse,
       });
       setTickets((current) => current.map((item) => item.id === updated.id ? updated : item));
-      toast.success("Ticket updated");
+      toast.success(t("support.toast.ticket_updated"));
       setOverview(await supportApi.getOverview());
       setReport(await supportApi.getReport(reportDays));
     } catch (error) {
       console.error("Failed to update ticket:", error);
-      toast.error("Failed to update ticket");
+      toast.error(t("support.toast.ticket_update_failed"));
     }
   };
 
@@ -248,12 +250,12 @@ export function SupportDashboard() {
         assignedUserId: assignedUserId ?? undefined,
       });
       setTickets((current) => current.map((item) => item.id === updated.id ? updated : item));
-      toast.success("Assignment updated");
+      toast.success(t("support.toast.assignment_updated"));
       setOverview(await supportApi.getOverview());
       setReport(await supportApi.getReport(reportDays));
     } catch (error) {
       console.error("Failed to assign ticket:", error);
-      toast.error("Failed to assign");
+      toast.error(t("support.toast.assign_failed"));
     }
   };
 
@@ -261,7 +263,7 @@ export function SupportDashboard() {
     if (!selectedTicket) return;
     const trimmed = message.trim();
     if (!trimmed && !attachment) {
-      toast.error("Type a response or attach a file.");
+      toast.error(t("support.toast.type_or_attach"));
       return;
     }
 
@@ -288,7 +290,7 @@ export function SupportDashboard() {
       await handleTicketUpdate("IN_PROGRESS", trimmed || undefined);
     } catch (error) {
       console.error("Failed to send support message:", error);
-      toast.error("Failed to send response");
+      toast.error(t("support.toast.send_failed"));
     } finally {
       setSending(false);
     }
@@ -299,10 +301,10 @@ export function SupportDashboard() {
     try {
       const uploaded = await filesApi.upload(file, "support");
       await handleSendMessage({ url: uploaded.url, key: uploaded.key });
-      toast.success("Attachment uploaded");
+      toast.success(t("support.toast.attachment_uploaded"));
     } catch (error) {
       console.error("Failed to upload support attachment:", error);
-      toast.error("Failed to upload attachment");
+      toast.error(t("support.toast.attachment_upload_failed"));
     }
   };
 
@@ -317,53 +319,93 @@ export function SupportDashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <h1>Support Dashboard</h1>
-        <p className="text-[#64748B]">Manage support and consultation tickets</p>
+        <h1>{t("support.title")}</h1>
+        <p className="text-[#64748B]">{t("support.subtitle")}</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card><CardContent className="pt-6"><div className="flex items-center justify-between mb-2"><div className="w-12 h-12 rounded-xl bg-[#3B82F6]/10 flex items-center justify-center"><AlertCircle className="h-6 w-6 text-[#3B82F6]" /></div></div><div className="text-3xl font-bold text-[#3B82F6]">{overview?.stats.openTickets ?? openTickets}</div><p className="text-sm text-[#64748B] mt-1">Open Tickets</p></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center justify-between mb-2"><div className="w-12 h-12 rounded-xl bg-[#F59E0B]/10 flex items-center justify-center"><Clock className="h-6 w-6 text-[#F59E0B]" /></div></div><div className="text-3xl font-bold text-[#F59E0B]">{overview?.stats.inProgressTickets ?? inProgressTickets}</div><p className="text-sm text-[#64748B] mt-1">In Progress</p></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center justify-between mb-2"><div className="w-12 h-12 rounded-xl bg-[#10B981]/10 flex items-center justify-center"><CheckCircle className="h-6 w-6 text-[#10B981]" /></div></div><div className="text-3xl font-bold text-[#10B981]">{overview?.stats.resolvedTickets ?? resolvedTickets}</div><p className="text-sm text-[#64748B] mt-1">Resolved</p></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center justify-between mb-2"><div className="w-12 h-12 rounded-xl bg-[#22D3EE]/10 flex items-center justify-center"><Headphones className="h-6 w-6 text-[#22D3EE]" /></div></div><div className="text-3xl font-bold text-[#22D3EE]">{overview?.stats.assignedToMe ?? tickets.length}</div><p className="text-sm text-[#64748B] mt-1">Assigned To Me</p></CardContent></Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-2">
+              <div className="w-12 h-12 rounded-xl bg-[#3B82F6]/10 flex items-center justify-center">
+                <AlertCircle className="h-6 w-6 text-[#3B82F6]" />
+              </div>
+            </div>
+            <div className="text-3xl font-bold text-[#3B82F6]">{overview?.stats.openTickets ?? openTickets}</div>
+            <p className="text-sm text-[#64748B] mt-1">{t("support.stats.open_tickets")}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-2">
+              <div className="w-12 h-12 rounded-xl bg-[#F59E0B]/10 flex items-center justify-center">
+                <Clock className="h-6 w-6 text-[#F59E0B]" />
+              </div>
+            </div>
+            <div className="text-3xl font-bold text-[#F59E0B]">{overview?.stats.inProgressTickets ?? inProgressTickets}</div>
+            <p className="text-sm text-[#64748B] mt-1">{t("support.stats.in_progress")}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-2">
+              <div className="w-12 h-12 rounded-xl bg-[#10B981]/10 flex items-center justify-center">
+                <CheckCircle className="h-6 w-6 text-[#10B981]" />
+              </div>
+            </div>
+            <div className="text-3xl font-bold text-[#10B981]">{overview?.stats.resolvedTickets ?? resolvedTickets}</div>
+            <p className="text-sm text-[#64748B] mt-1">{t("support.stats.resolved")}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-2">
+              <div className="w-12 h-12 rounded-xl bg-[#22D3EE]/10 flex items-center justify-center">
+                <Headphones className="h-6 w-6 text-[#22D3EE]" />
+              </div>
+            </div>
+            <div className="text-3xl font-bold text-[#22D3EE]">{overview?.stats.assignedToMe ?? tickets.length}</div>
+            <p className="text-sm text-[#64748B] mt-1">{t("support.stats.assigned_to_me")}</p>
+          </CardContent>
+        </Card>
       </div>
 
       {overview ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Support Reporting</CardTitle>
-              <CardDescription>Helpdesk metrics and trends</CardDescription>
+              <CardTitle>{t("support.reporting.title")}</CardTitle>
+              <CardDescription>{t("support.reporting.description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="text-sm text-[#64748B]">Window</div>
+                <div className="text-sm text-[#64748B]">{t("support.reporting.window")}</div>
                 <Select value={String(reportDays)} onValueChange={(value) => setReportDays(parseInt(value, 10))}>
                   <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="7">Last 7 days</SelectItem>
-                    <SelectItem value="14">Last 14 days</SelectItem>
-                    <SelectItem value="30">Last 30 days</SelectItem>
-                    <SelectItem value="90">Last 90 days</SelectItem>
+                    <SelectItem value="7">{t("support.reporting.last_days", { days: 7 })}</SelectItem>
+                    <SelectItem value="14">{t("support.reporting.last_days", { days: 14 })}</SelectItem>
+                    <SelectItem value="30">{t("support.reporting.last_days", { days: 30 })}</SelectItem>
+                    <SelectItem value="90">{t("support.reporting.last_days", { days: 90 })}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="rounded-xl border p-4">
-                  <div className="text-xs uppercase text-[#64748B]">Avg First Response</div>
-                  <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgFirstResponseMinutes)} min</div>
+                  <div className="text-xs uppercase text-[#64748B]">{t("support.reporting.avg_first_response")}</div>
+                  <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgFirstResponseMinutes)} {t("support.reporting.minutes")}</div>
                 </div>
                 <div className="rounded-xl border p-4">
-                  <div className="text-xs uppercase text-[#64748B]">Avg Resolution</div>
-                  <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgResolutionMinutes)} min</div>
+                  <div className="text-xs uppercase text-[#64748B]">{t("support.reporting.avg_resolution")}</div>
+                  <div className="mt-2 text-2xl font-bold">{Math.round(overview.stats.avgResolutionMinutes)} {t("support.reporting.minutes")}</div>
                 </div>
                 <div className="rounded-xl border p-4">
-                  <div className="text-xs uppercase text-[#64748B]">Unassigned Tickets</div>
+                  <div className="text-xs uppercase text-[#64748B]">{t("support.reporting.unassigned_tickets")}</div>
                   <div className="mt-2 text-2xl font-bold">{overview.stats.unassignedTickets}</div>
                 </div>
                 <div className="rounded-xl border p-4">
-                  <div className="text-xs uppercase text-[#64748B]">Resolved Tickets</div>
+                  <div className="text-xs uppercase text-[#64748B]">{t("support.reporting.resolved_tickets")}</div>
                   <div className="mt-2 text-2xl font-bold">{overview.stats.resolvedTickets}</div>
                 </div>
               </div>
@@ -406,24 +448,24 @@ export function SupportDashboard() {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Agent Workload</CardTitle>
-              <CardDescription>Open tickets per support agent</CardDescription>
+              <CardTitle>{t("support.agents.title")}</CardTitle>
+              <CardDescription>{t("support.agents.description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {overview.agents.map((agent) => (
                 <div key={agent.userId} className="rounded-xl border p-3">
                   <div className="font-medium">{agent.fullName}</div>
-                  <div className="text-sm text-[#64748B]">{agent.openTickets} open tickets</div>
+                  <div className="text-sm text-[#64748B]">{agent.openTickets} {t("support.agents.open_tickets")}</div>
                 </div>
               ))}
               {report ? (
                 <div className="pt-3 border-t space-y-2">
-                  <div className="text-xs uppercase text-[#64748B]">Performance (window)</div>
+                  <div className="text-xs uppercase text-[#64748B]">{t("support.agents.performance_window")}</div>
                   {report.agents.slice(0, 6).map((agent) => (
                     <div key={agent.userId} className="rounded-xl border p-3">
                       <div className="font-medium">{agent.fullName}</div>
                       <div className="text-sm text-[#64748B]">
-                        {agent.assignedOpenTickets} open • {agent.resolvedTickets} resolved • {Math.round(agent.avgFirstResponseMinutes)}m avg first response
+                        {agent.assignedOpenTickets} {t("support.agents.open")} • {agent.resolvedTickets} {t("support.agents.resolved")} • {Math.round(agent.avgFirstResponseMinutes)}{t("support.agents.minutes_short")} {t("support.agents.avg_first_response")}
                       </div>
                     </div>
                   ))}
@@ -434,46 +476,46 @@ export function SupportDashboard() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle>Support Tickets</CardTitle>
-                <CardDescription>Backed by live consultation records</CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Select value={assignedFilter} onValueChange={(value) => setAssignedFilter(value as any)}>
-                  <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Tickets</SelectItem>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="in_progress">In Progress</SelectItem>
-                    <SelectItem value="resolved">Resolved</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>ID</TableHead>
-                  <TableHead>User</TableHead>
-                  <TableHead>Issue</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Created</TableHead>
-                </TableRow>
-              </TableHeader>
+	      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+	        <Card className="lg:col-span-2">
+	          <CardHeader>
+	            <div className="flex items-center justify-between">
+	              <div>
+	                <CardTitle>{t("support.tickets.title")}</CardTitle>
+	                <CardDescription>{t("support.tickets.description")}</CardDescription>
+	              </div>
+	              <div className="flex items-center gap-2">
+	                <Select value={assignedFilter} onValueChange={(value) => setAssignedFilter(value as any)}>
+	                  <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+	                  <SelectContent>
+	                    <SelectItem value="all">{t("support.filter.all")}</SelectItem>
+	                    <SelectItem value="unassigned">{t("support.filter.unassigned")}</SelectItem>
+	                  </SelectContent>
+	                </Select>
+	                <Select value={statusFilter} onValueChange={setStatusFilter}>
+	                  <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+	                  <SelectContent>
+	                    <SelectItem value="all">{t("support.filter.all_tickets")}</SelectItem>
+	                    <SelectItem value="pending">{t("support.status.pending")}</SelectItem>
+	                    <SelectItem value="in_progress">{t("support.status.in_progress")}</SelectItem>
+	                    <SelectItem value="resolved">{t("support.status.resolved")}</SelectItem>
+	                  </SelectContent>
+	                </Select>
+	              </div>
+	            </div>
+	          </CardHeader>
+	          <CardContent>
+	            <Table>
+	              <TableHeader>
+	                <TableRow>
+	                  <TableHead>{t("support.table.id")}</TableHead>
+	                  <TableHead>{t("support.table.user")}</TableHead>
+	                  <TableHead>{t("support.table.issue")}</TableHead>
+	                  <TableHead>{t("support.table.status")}</TableHead>
+	                  <TableHead>{t("support.table.priority")}</TableHead>
+	                  <TableHead>{t("support.table.created")}</TableHead>
+	                </TableRow>
+	              </TableHeader>
               <TableBody>
                 {filteredTickets.map((ticket) => (
                   <TableRow key={ticket.id} className="cursor-pointer hover:bg-[#F8FAFC]" onClick={() => setSelectedTicketId(ticket.id)}>
@@ -481,89 +523,89 @@ export function SupportDashboard() {
                     <TableCell><div><div className="font-medium text-sm">{ticket.requesterName}</div><div className="text-xs text-[#64748B]">{ticket.requesterEmail}</div></div></TableCell>
                     <TableCell>{ticket.goal}</TableCell>
                     <TableCell><Badge variant="outline" className={getStatusColor(ticket.status)}>{ticket.status}</Badge></TableCell>
-                    <TableCell><Badge className={getPriorityColor(getPriority(ticket))}>{getPriority(ticket)}</Badge></TableCell>
-                    <TableCell className="text-[#64748B] text-sm">{new Date(ticket.createdAt).toLocaleDateString()}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+	                    <TableCell><Badge className={getPriorityColor(getPriority(ticket))}>{t(`support.priority.${getPriority(ticket)}`)}</Badge></TableCell>
+	                    <TableCell className="text-[#64748B] text-sm">{new Date(ticket.createdAt).toLocaleDateString(localeTag)}</TableCell>
+	                  </TableRow>
+	                ))}
+	              </TableBody>
+	            </Table>
+	          </CardContent>
+	        </Card>
 
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle className="text-lg">{selectedTicket ? selectedTicket.id.slice(0, 8) : 'Select a Ticket'}</CardTitle>
-            {selectedTicket && <CardDescription>{selectedTicket.goal}</CardDescription>}
-          </CardHeader>
+	        <Card className="h-fit">
+	          <CardHeader>
+	            <CardTitle className="text-lg">{selectedTicket ? selectedTicket.id.slice(0, 8) : t("support.details.select_ticket")}</CardTitle>
+	            {selectedTicket && <CardDescription>{selectedTicket.goal}</CardDescription>}
+	          </CardHeader>
           {selectedTicket ? (
             <CardContent>
               <div className="space-y-4">
                 <div className="pb-4 border-b">
                   <div className="font-medium">{selectedTicket.requesterName}</div>
                   <div className="text-sm text-[#64748B]">{selectedTicket.requesterEmail}</div>
-                  <div className="mt-1 text-xs text-[#64748B]">
-                    {selectedTicket.scheduledFor
-                      ? `Scheduled: ${new Date(selectedTicket.scheduledFor).toLocaleString()}`
-                      : "No scheduled slot"}
-                  </div>
-                  {overview && (
-                    <div className="mt-3">
-                      <div className="text-xs uppercase text-[#64748B] mb-1">Assignment</div>
-                      <Select
-                        value={selectedTicket.assignedUserId ?? "unassigned"}
-                        onValueChange={(value) => void handleAssign(value === "unassigned" ? null : value)}
-                      >
+	                  <div className="mt-1 text-xs text-[#64748B]">
+	                    {selectedTicket.scheduledFor
+	                      ? `${t("support.details.scheduled")}: ${new Date(selectedTicket.scheduledFor).toLocaleString(localeTag)}`
+	                      : t("support.details.no_scheduled_slot")}
+	                  </div>
+	                  {overview && (
+	                    <div className="mt-3">
+	                      <div className="text-xs uppercase text-[#64748B] mb-1">{t("support.details.assignment")}</div>
+	                      <Select
+	                        value={selectedTicket.assignedUserId ?? "unassigned"}
+	                        onValueChange={(value) => void handleAssign(value === "unassigned" ? null : value)}
+	                      >
                         <SelectTrigger className="w-full">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="unassigned">Unassigned</SelectItem>
-                          {overview.agents.map((agent) => (
-                            <SelectItem key={agent.userId} value={agent.userId}>
-                              {agent.fullName}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
+	                        <SelectContent>
+	                          <SelectItem value="unassigned">{t("support.filter.unassigned")}</SelectItem>
+	                          {overview.agents.map((agent) => (
+	                            <SelectItem key={agent.userId} value={agent.userId}>
+	                              {agent.fullName}
+	                            </SelectItem>
+	                          ))}
+	                        </SelectContent>
+	                      </Select>
+	                    </div>
+	                  )}
                 </div>
 
-                <div className="space-y-3 max-h-[320px] overflow-y-auto">
-                  {messagesLoading ? (
-                    <p className="text-sm text-[#64748B]">Loading messages...</p>
-                  ) : (
+	                <div className="space-y-3 max-h-[320px] overflow-y-auto">
+	                  {messagesLoading ? (
+	                    <p className="text-sm text-[#64748B]">{t("support.details.loading_messages")}</p>
+	                  ) : (
                     messages.map((msg) => (
                       <div key={msg.id} className={`flex ${msg.authorRole === 'USER' ? 'justify-start' : 'justify-end'}`}>
                         <div className={`max-w-[85%] rounded-xl px-3 py-2 ${msg.authorRole === 'USER' ? 'bg-[#F1F5F9] text-[#1E293B]' : 'gradient-primary text-white'}`}>
                           {msg.messageText && <p className="text-sm">{msg.messageText}</p>}
                           {msg.attachmentUrl && (
                             <div className="mt-2 space-y-2">
-                              {msg.attachmentKey && attachmentThumbs[msg.attachmentKey] ? (
-                                <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className="block">
-                                  <img
-                                    src={attachmentThumbs[msg.attachmentKey]}
-                                    alt="Attachment preview"
-                                    className="max-h-48 w-auto rounded-lg border bg-white/60"
-                                  />
-                                </a>
-                              ) : null}
-                              <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className={`block text-xs underline ${msg.authorRole === 'USER' ? 'text-[#3B82F6]' : 'text-white'}`}>
-                                Open attachment
-                              </a>
+	                              {msg.attachmentKey && attachmentThumbs[msg.attachmentKey] ? (
+	                                <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className="block">
+	                                  <img
+	                                    src={attachmentThumbs[msg.attachmentKey]}
+	                                    alt={t("support.details.attachment_preview_alt")}
+	                                    className="max-h-48 w-auto rounded-lg border bg-white/60"
+	                                  />
+	                                </a>
+	                              ) : null}
+	                              <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className={`block text-xs underline ${msg.authorRole === 'USER' ? 'text-[#3B82F6]' : 'text-white'}`}>
+	                                {t("support.details.open_attachment")}
+	                              </a>
                             </div>
                           )}
-                          <p className={`text-xs mt-1 ${msg.authorRole === 'USER' ? 'text-[#64748B]' : 'text-white/70'}`}>
-                            {msg.authorName} • {new Date(msg.createdAt).toLocaleString()}
-                          </p>
+	                          <p className={`text-xs mt-1 ${msg.authorRole === 'USER' ? 'text-[#64748B]' : 'text-white/70'}`}>
+	                            {msg.authorName} • {new Date(msg.createdAt).toLocaleString(localeTag)}
+	                          </p>
                         </div>
                       </div>
                     ))
                   )}
                 </div>
 
-                <div className="pt-4 border-t space-y-3">
-                  <input
+	                <div className="pt-4 border-t space-y-3">
+	                  <input
                     ref={attachmentInputRef}
                     type="file"
                     className="hidden"
@@ -572,36 +614,36 @@ export function SupportDashboard() {
                       void handleAttachmentUpload(file);
                       e.currentTarget.value = "";
                     }}
-                  />
-                  <div className="flex items-center gap-2">
-                    <Input placeholder="Type your response..." value={message} onChange={(e) => setMessage(e.target.value)} />
-                    <Button className="gradient-primary text-white" size="icon" onClick={() => void handleSendMessage()} disabled={sending}>
-                      <Send className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => attachmentInputRef.current?.click()}>
-                      <Paperclip className="mr-2 h-4 w-4" />
-                      Attach File
-                    </Button>
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => handleTicketUpdate("IN_PROGRESS")}>
-                      Assign to Support
-                    </Button>
-                    <Button className="flex-1 bg-[#10B981] hover:bg-[#10B981]/90 text-white" size="sm" onClick={() => handleTicketUpdate("RESOLVED")}>
-                      Close Ticket
-                    </Button>
-                  </div>
-                </div>
+	                  />
+	                  <div className="flex items-center gap-2">
+	                    <Input placeholder={t("support.reply.placeholder")} value={message} onChange={(e) => setMessage(e.target.value)} />
+	                    <Button className="gradient-primary text-white" size="icon" onClick={() => void handleSendMessage()} disabled={sending}>
+	                      <Send className="h-4 w-4" />
+	                    </Button>
+	                  </div>
+	                  <div className="flex gap-2">
+	                    <Button variant="outline" size="sm" className="flex-1" onClick={() => attachmentInputRef.current?.click()}>
+	                      <Paperclip className="mr-2 h-4 w-4" />
+	                      {t("support.reply.attach_file")}
+	                    </Button>
+	                    <Button variant="outline" size="sm" className="flex-1" onClick={() => handleTicketUpdate("IN_PROGRESS")}>
+	                      {t("support.reply.assign_to_support")}
+	                    </Button>
+	                    <Button className="flex-1 bg-[#10B981] hover:bg-[#10B981]/90 text-white" size="sm" onClick={() => handleTicketUpdate("RESOLVED")}>
+	                      {t("support.reply.close_ticket")}
+	                    </Button>
+	                  </div>
+	                </div>
               </div>
             </CardContent>
-          ) : (
-            <CardContent>
-              <div className="text-center py-8 text-[#64748B]">
-                <MessageSquare className="h-12 w-12 mx-auto mb-3 opacity-50" />
-                <p>Select a ticket to view details</p>
-              </div>
-            </CardContent>
-          )}
+	          ) : (
+	            <CardContent>
+	              <div className="text-center py-8 text-[#64748B]">
+	                <MessageSquare className="h-12 w-12 mx-auto mb-3 opacity-50" />
+	                <p>{t("support.details.empty_select_ticket")}</p>
+	              </div>
+	            </CardContent>
+	          )}
         </Card>
       </div>
     </div>

@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 from app.logic.exercises.base import BaseExerciseAnalyzer
 from app.pose.smoothing import LandmarkSmoother, OneEuroFilterParams
+from app.i18n import normalize_lang
 from app.schemas import ExerciseType, FrameAnalysis, RepSummary
 
 
@@ -15,6 +16,7 @@ class SessionState:
     session_id: str = field(default_factory=lambda: str(uuid4()))
     exercise_type: ExerciseType = ExerciseType.SQUAT
     user_id: UUID | None = None
+    lang: str = "ru"
 
     # Timing
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -30,8 +32,11 @@ class SessionState:
     # Results
     frame_analyses: list[FrameAnalysis] = field(default_factory=list)
     total_frames: int = 0
+    first_timestamp_ms: int | None = None
+    last_timestamp_ms: int | None = None
 
     def __post_init__(self):
+        self.lang = normalize_lang(self.lang)
         if self.smoother is None:
             self.smoother = LandmarkSmoother(
                 params=OneEuroFilterParams(
@@ -67,8 +72,8 @@ class SessionState:
     @property
     def duration_ms(self) -> int:
         """Get session duration in milliseconds."""
+        if self.first_timestamp_ms is not None and self.last_timestamp_ms is not None:
+            return self.last_timestamp_ms - self.first_timestamp_ms
         if not self.frame_analyses:
             return 0
-        first = self.frame_analyses[0].timestamp_ms
-        last = self.frame_analyses[-1].timestamp_ms
-        return last - first
+        return self.frame_analyses[-1].timestamp_ms - self.frame_analyses[0].timestamp_ms

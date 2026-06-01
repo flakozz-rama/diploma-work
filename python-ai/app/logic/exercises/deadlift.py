@@ -9,6 +9,7 @@ from app.logic.exercises.base import BaseExerciseAnalyzer
 from app.logic.phases import PhaseDetector
 from app.logic.thresholds import DeadliftThresholds
 from app.pose.types import LandmarkIndex, Point3D
+from app.i18n import t
 from app.schemas import ExerciseType, Facing, FormError, JointAngles, Phase
 
 
@@ -17,9 +18,9 @@ class DeadliftAnalyzer(BaseExerciseAnalyzer):
 
     exercise_type = ExerciseType.DEADLIFT
 
-    def __init__(self):
+    def __init__(self, lang: str | None = None):
         self.thresholds = DeadliftThresholds()
-        super().__init__()
+        super().__init__(lang=lang)
         self._initial_wrist_x: float | None = None
         self._prev_hip_y: float | None = None
         self._prev_shoulder_y: float | None = None
@@ -99,13 +100,13 @@ class DeadliftAnalyzer(BaseExerciseAnalyzer):
         bar_drift = abs(current_wrist_x - self._initial_wrist_x)
         if bar_drift > self.thresholds.max_bar_drift:
             errors.append(
-                FormError(
-                    code=DEADLIFT_BAR_DRIFT.code,
-                    severity=DEADLIFT_BAR_DRIFT.severity,
-                    message=DEADLIFT_BAR_DRIFT.message,
-                    affected_joints=DEADLIFT_BAR_DRIFT.affected_joints,
+                    FormError(
+                        code=DEADLIFT_BAR_DRIFT.code,
+                        severity=DEADLIFT_BAR_DRIFT.severity,
+                        message=t(self.lang, DEADLIFT_BAR_DRIFT.message_key),
+                        affected_joints=DEADLIFT_BAR_DRIFT.affected_joints,
+                    )
                 )
-            )
 
         # Check knee angle
         avg_knee = None
@@ -122,7 +123,7 @@ class DeadliftAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=DEADLIFT_KNEES_TOO_BENT.code,
                         severity=DEADLIFT_KNEES_TOO_BENT.severity,
-                        message=DEADLIFT_KNEES_TOO_BENT.message,
+                        message=t(self.lang, DEADLIFT_KNEES_TOO_BENT.message_key),
                         affected_joints=DEADLIFT_KNEES_TOO_BENT.affected_joints,
                     )
                 )
@@ -131,7 +132,7 @@ class DeadliftAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=DEADLIFT_KNEES_LOCKED.code,
                         severity=DEADLIFT_KNEES_LOCKED.severity,
-                        message=DEADLIFT_KNEES_LOCKED.message,
+                        message=t(self.lang, DEADLIFT_KNEES_LOCKED.message_key),
                         affected_joints=DEADLIFT_KNEES_LOCKED.affected_joints,
                     )
                 )
@@ -144,7 +145,7 @@ class DeadliftAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=DEADLIFT_BACK_ROUNDED.code,
                         severity=DEADLIFT_BACK_ROUNDED.severity,
-                        message=DEADLIFT_BACK_ROUNDED.message,
+                        message=t(self.lang, DEADLIFT_BACK_ROUNDED.message_key),
                         affected_joints=DEADLIFT_BACK_ROUNDED.affected_joints,
                     )
                 )
@@ -160,7 +161,7 @@ class DeadliftAnalyzer(BaseExerciseAnalyzer):
                     FormError(
                         code=DEADLIFT_HIPS_RISING_FAST.code,
                         severity=DEADLIFT_HIPS_RISING_FAST.severity,
-                        message=DEADLIFT_HIPS_RISING_FAST.message,
+                        message=t(self.lang, DEADLIFT_HIPS_RISING_FAST.message_key),
                         affected_joints=DEADLIFT_HIPS_RISING_FAST.affected_joints,
                     )
                 )

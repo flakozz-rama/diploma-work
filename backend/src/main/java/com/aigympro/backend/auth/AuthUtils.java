@@ -15,7 +15,7 @@ public final class AuthUtils {
 
     public static UUID extractUserId(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
         }
 
         Object principal = auth.getPrincipal();
@@ -26,7 +26,7 @@ public final class AuthUtils {
             return UUID.fromString(value);
         }
 
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
     }
 
     public static List<String> extractRoles(Authentication auth) {
@@ -49,6 +49,6 @@ public final class AuthUtils {
             }
         }
 
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "error.forbidden");
     }
 }

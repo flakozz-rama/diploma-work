@@ -11,10 +11,10 @@ import com.aigympro.backend.profile.ProfileRepository;
 import com.aigympro.backend.storage.StorageService;
 import com.aigympro.backend.workout.WorkoutPlanEntity;
 import com.aigympro.backend.workout.WorkoutPlanRepository;
+import com.aigympro.backend.i18n.LocalizedResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -89,26 +89,26 @@ public class AdminService {
     @Transactional
     public AdminUserResponse updateUserStatus(UUID userId, String status) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
         user.setStatus(status.toUpperCase(Locale.ROOT));
         userRepository.save(user);
         return getUsers().stream()
             .filter(item -> item.id().equals(userId))
             .findFirst()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
     }
 
     @Transactional
     public AdminUserResponse updateUserRoles(UUID userId, List<String> roles) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         List<UserRoleEntity> existingLinks = new ArrayList<>(userRoleRepository.findByUserId(userId));
         userRoleRepository.deleteAll(existingLinks);
 
         for (String roleCode : roles) {
             RoleEntity role = roleRepository.findByCode(roleCode.toUpperCase(Locale.ROOT))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Role not found: " + roleCode));
+                .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.role_not_found", null, roleCode));
             UserRoleEntity link = new UserRoleEntity();
             link.setUserId(user.getId());
             link.setRoleId(role.getId());
@@ -118,7 +118,7 @@ public class AdminService {
         return getUsers().stream()
             .filter(item -> item.id().equals(userId))
             .findFirst()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
     }
 
     @Transactional(readOnly = true)
@@ -131,7 +131,7 @@ public class AdminService {
     @Transactional
     public AdminWorkoutResponse updateWorkoutVisibility(UUID workoutId, boolean isPublic) {
         WorkoutPlanEntity workout = workoutPlanRepository.findById(workoutId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.workout_not_found"));
         workout.setPublic(isPublic);
         return toWorkoutResponse(workoutPlanRepository.save(workout));
     }
@@ -139,7 +139,7 @@ public class AdminService {
     @Transactional
     public void deleteWorkout(UUID workoutId) {
         WorkoutPlanEntity workout = workoutPlanRepository.findById(workoutId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.workout_not_found"));
         workoutPlanRepository.delete(workout);
     }
 
@@ -169,13 +169,13 @@ public class AdminService {
     @Transactional
     public AdminConsultationResponse updateConsultationStatus(UUID consultationId, String status) {
         var consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
         consultation.setStatus(status.toUpperCase(Locale.ROOT));
         consultationRepository.save(consultation);
         return getConsultations().stream()
             .filter(item -> item.id().equals(consultationId))
             .findFirst()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
     }
 
     @Transactional(readOnly = true)
@@ -205,14 +205,14 @@ public class AdminService {
     @Transactional
     public void deleteNutritionPlan(UUID nutritionPlanId) {
         var plan = nutritionPlanRepository.findById(nutritionPlanId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nutrition plan not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.nutrition_plan_not_found"));
         nutritionPlanRepository.delete(plan);
     }
 
     @Transactional(readOnly = true)
     public List<AdminConsultationMessageResponse> getConsultationMessages(UUID consultationId) {
         var consultation = consultationRepository.findByIdWithUsers(consultationId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Consultation not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.consultation_not_found"));
 
         return consultationMessageRepository.findByConsultationIdOrderByCreatedAtAsc(consultationId).stream()
             .map(message -> {
@@ -243,7 +243,7 @@ public class AdminService {
     @Transactional
     public void deleteConsultationMessage(UUID messageId, boolean deleteAttachment) {
         var message = consultationMessageRepository.findById(messageId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.message_not_found"));
 
         String attachmentKey = message.getAttachmentKey();
         consultationMessageRepository.delete(message);
@@ -283,7 +283,7 @@ public class AdminService {
     @Transactional
     public void deleteNutritionDiaryEntry(UUID entryId) {
         var entry = nutritionDiaryEntryRepository.findById(entryId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Diary entry not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.nutrition_diary_entry_not_found"));
         nutritionDiaryEntryRepository.delete(entry);
     }
 

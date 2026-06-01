@@ -9,10 +9,12 @@ import { progressApi, profileApi, sessionsApi } from "@/lib/api";
 import type { ProgressResponse, ProfileResponse, SessionSummaryResponse, StatsDto } from "@/types/api";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { useI18n } from "@/contexts/I18nContext";
 
 export function Dashboard() {
   const router = useRouter();
   const { user } = useAuth();
+  const { t, localeTag } = useI18n();
   const isStaffView = Boolean(user?.roles?.some((r) => r === "COACH" || r === "SUPPORT" || r === "ADMIN"));
   const [stats, setStats] = useState<StatsDto | null>(null);
   const [weeklyProgress, setWeeklyProgress] = useState<ProgressResponse | null>(null);
@@ -49,7 +51,7 @@ export function Dashboard() {
     return <LoadingSpinner />;
   }
 
-  const userName = profile?.firstName || 'there';
+  const userName = profile?.firstName || t("common.there");
   const workoutsThisWeek = weeklyProgress?.stats.totalWorkouts || 0;
   const weekProgress = Math.min((workoutsThisWeek / 7) * 100, 100);
 
@@ -58,8 +60,8 @@ export function Dashboard() {
       {/* Welcome Banner */}
       <div className="relative overflow-hidden rounded-xl md:rounded-2xl gradient-primary p-6 md:p-8 lg:p-12 text-white min-h-[140px] md:min-h-[180px] flex items-center">
         <div className="relative z-10 max-w-3xl">
-          <h1 className="text-2xl md:text-3xl lg:text-4xl font-bold mb-2 md:mb-3">Train Smarter with AI</h1>
-          <p className="text-sm md:text-base lg:text-lg opacity-90">Welcome back, {userName}! Ready to crush your fitness goals today?</p>
+          <h1 className="text-2xl md:text-3xl lg:text-4xl font-bold mb-2 md:mb-3">{t("dashboard.hero_title")}</h1>
+          <p className="text-sm md:text-base lg:text-lg opacity-90">{t("dashboard.hero_subtitle", { name: userName })}</p>
         </div>
         <div className="absolute top-0 right-0 w-48 h-48 md:w-64 md:h-64 bg-white/10 rounded-full -mr-24 md:-mr-32 -mt-24 md:-mt-32"></div>
         <div className="absolute bottom-0 right-10 md:right-20 w-32 h-32 md:w-48 md:h-48 bg-white/10 rounded-full"></div>
@@ -77,8 +79,8 @@ export function Dashboard() {
                 <Apple className="h-7 w-7 text-[#3B82F6]" />
               </div>
             </div>
-            <h3 className="text-base font-semibold mb-2">Calculate Nutrition</h3>
-            <p className="text-sm text-[#64748B] leading-relaxed">Get your personalized macro plan</p>
+            <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.nutrition_title")}</h3>
+            <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.nutrition_desc")}</p>
           </CardContent>
         </Card>
 
@@ -92,8 +94,8 @@ export function Dashboard() {
                 <Dumbbell className="h-7 w-7 text-[#22D3EE]" />
               </div>
             </div>
-            <h3 className="text-base font-semibold mb-2">Browse Workouts</h3>
-            <p className="text-sm text-[#64748B] leading-relaxed">Find your perfect training program</p>
+            <h3 className="text-base font-semibold mb-2">{t("dashboard.quick.workouts_title")}</h3>
+            <p className="text-sm text-[#64748B] leading-relaxed">{t("dashboard.quick.workouts_desc")}</p>
           </CardContent>
         </Card>
 
@@ -136,26 +138,26 @@ export function Dashboard() {
           {stats && stats.totalWorkouts > 0 ? (
             <Card>
               <CardHeader>
-                <CardTitle>Your Progress</CardTitle>
-                <CardDescription>Keep up the great work!</CardDescription>
+                <CardTitle>{t("dashboard.progress.title")}</CardTitle>
+                <CardDescription>{t("dashboard.progress.subtitle")}</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
                   <div>
                     <div className="flex justify-between text-sm mb-2">
-                      <span>Total Workouts</span>
+                      <span>{t("dashboard.progress.total_workouts")}</span>
                       <span className="font-bold text-[#3B82F6]">{stats.totalWorkouts}</span>
                     </div>
                   </div>
                   <div>
                     <div className="flex justify-between text-sm mb-2">
-                      <span>Total Reps</span>
+                      <span>{t("dashboard.progress.total_reps")}</span>
                       <span className="font-bold text-[#22D3EE]">{stats.totalReps}</span>
                     </div>
                   </div>
                   <div>
                     <div className="flex justify-between text-sm mb-2">
-                      <span>Average Quality</span>
+                      <span>{t("dashboard.progress.avg_quality")}</span>
                       <span className="font-bold text-[#10B981]">{Math.round(stats.averageQuality)}%</span>
                     </div>
                     <Progress value={stats.averageQuality} />
@@ -166,15 +168,15 @@ export function Dashboard() {
           ) : (
             <Card>
               <CardHeader>
-                <CardTitle>Get Started</CardTitle>
-                <CardDescription>Start your first workout to see your progress here</CardDescription>
+                <CardTitle>{t("dashboard.get_started.title")}</CardTitle>
+                <CardDescription>{t("dashboard.get_started.subtitle")}</CardDescription>
               </CardHeader>
               <CardContent>
                 <Button
                   className="w-full gradient-primary text-white"
                   onClick={() => router.push('/workouts')}
                 >
-                  Browse Workouts
+                  {t("dashboard.quick.workouts_title")}
                 </Button>
               </CardContent>
             </Card>
@@ -188,14 +190,14 @@ export function Dashboard() {
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
                     <Activity className="h-4 w-4 text-[#3B82F6]" />
-                    This Week
+                    {t("dashboard.week.title")}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="text-3xl font-bold text-[#3B82F6]">{workoutsThisWeek}/7</div>
                   <Progress value={weekProgress} className="mt-3" />
                   <p className="text-sm text-[#64748B] mt-2">
-                    {workoutsThisWeek > 0 ? 'Completed workouts this week' : 'Start your first workout this week'}
+                    {workoutsThisWeek > 0 ? t("dashboard.week.done") : t("dashboard.week.start")}
                   </p>
                 </CardContent>
               </Card>
@@ -204,13 +206,13 @@ export function Dashboard() {
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-[#22D3EE]" />
-                    Streak
+                    {t("dashboard.streak.title")}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-3xl font-bold text-[#22D3EE]">{stats.currentStreak} days</div>
+                  <div className="text-3xl font-bold text-[#22D3EE]">{t("dashboard.streak.value", { days: stats.currentStreak })}</div>
                   <p className="text-sm text-[#64748B] mt-2">
-                    {stats.currentStreak > 0 ? '🔥 You\'re on fire!' : 'Start your streak today!'}
+                    {stats.currentStreak > 0 ? t("dashboard.streak.on") : t("dashboard.streak.off")}
                   </p>
                 </CardContent>
               </Card>
@@ -223,8 +225,8 @@ export function Dashboard() {
       {recentSessions.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Recent Workouts</CardTitle>
-            <CardDescription>Your latest training sessions</CardDescription>
+            <CardTitle>{t("dashboard.recent.title")}</CardTitle>
+            <CardDescription>{t("dashboard.recent.subtitle")}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
@@ -242,11 +244,16 @@ export function Dashboard() {
                   <div className="flex-1">
                     <p className="font-medium">{session.workoutName}</p>
                     <p className="text-sm text-[#64748B]">
-                      {session.completedSets}/{session.totalSets} sets • {session.totalReps} reps • {Math.round(session.averageQuality)}% quality
+                      {t("dashboard.recent.meta", {
+                        setsDone: session.completedSets,
+                        setsTotal: session.totalSets,
+                        reps: session.totalReps,
+                        quality: Math.round(session.averageQuality),
+                      })}
                     </p>
                   </div>
                   <div className="text-sm text-[#64748B]">
-                    {new Date(session.completedAt).toLocaleDateString()}
+                    {new Date(session.completedAt).toLocaleDateString(localeTag)}
                   </div>
                 </div>
               ))}

@@ -62,7 +62,7 @@ public class ProfileController {
 
     private UUID extractUserId(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
         }
 
         Object principal = auth.getPrincipal();
@@ -73,6 +73,6 @@ public class ProfileController {
             return UUID.fromString(s);
         }
 
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.unauthorized");
     }
 }

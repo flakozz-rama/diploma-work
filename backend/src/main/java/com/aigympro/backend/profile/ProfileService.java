@@ -25,7 +25,7 @@ public class ProfileService {
     @Transactional(readOnly = true)
     public ProfileResponse getProfile(UUID userId) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         ProfileEntity profile = profileRepository.findByUserId(userId)
             .orElseGet(() -> {
@@ -41,7 +41,7 @@ public class ProfileService {
     @Transactional
     public ProfileResponse updateProfile(UUID userId, UpdateProfileRequest request) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         ProfileEntity profile = profileRepository.findByUserId(userId)
             .orElseGet(() -> {

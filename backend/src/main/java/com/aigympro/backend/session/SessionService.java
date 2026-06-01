@@ -2,6 +2,7 @@ package com.aigympro.backend.session;
 
 import com.aigympro.backend.auth.UserEntity;
 import com.aigympro.backend.auth.UserRepository;
+import com.aigympro.backend.i18n.LocalizedResponseStatusException;
 import com.aigympro.backend.session.dto.*;
 import com.aigympro.backend.workout.WorkoutExerciseEntity;
 import com.aigympro.backend.workout.WorkoutPlanEntity;
@@ -11,7 +12,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -47,10 +47,10 @@ public class SessionService {
     @Transactional
     public SessionResponse startSession(UUID userId, StartSessionRequest request) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         WorkoutPlanEntity plan = workoutPlanRepository.findById(request.workoutPlanId())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout plan not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.workout_plan_not_found"));
 
         WorkoutSessionEntity session = new WorkoutSessionEntity();
         session.setUser(user);
@@ -64,10 +64,10 @@ public class SessionService {
     @Transactional(readOnly = true)
     public SessionResponse getSession(UUID sessionId, UUID userId) {
         WorkoutSessionEntity session = sessionRepository.findByIdWithDetails(sessionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.session_not_found"));
 
         if (!session.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your session");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.session_not_yours");
         }
 
         return toResponse(session);
@@ -76,21 +76,21 @@ public class SessionService {
     @Transactional
     public SessionResponse completeSet(UUID sessionId, UUID userId, CompleteSetRequest request) {
         WorkoutSessionEntity session = sessionRepository.findByIdWithDetails(sessionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.session_not_found"));
 
         if (!session.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your session");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.session_not_yours");
         }
 
         if (!"in_progress".equals(session.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Session is not in progress");
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.session_not_in_progress");
         }
 
         // Find the exercise in the workout plan
         WorkoutExerciseEntity exercise = session.getWorkoutPlan().getExercises().stream()
             .filter(e -> e.getId().equals(request.exerciseId()))
             .findFirst()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exercise not found in this workout"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.exercise_not_found_in_workout"));
 
         CompletedSetEntity completedSet = session.getCompletedSets().stream()
             .filter(s -> s.getExercise().getId().equals(exercise.getId()))
@@ -117,10 +117,10 @@ public class SessionService {
     @Transactional
     public SessionSummaryResponse completeSession(UUID sessionId, UUID userId) {
         WorkoutSessionEntity session = sessionRepository.findByIdWithDetails(sessionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.session_not_found"));
 
         if (!session.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your session");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.session_not_yours");
         }
 
         session.setStatus("completed");
@@ -133,10 +133,10 @@ public class SessionService {
     @Transactional
     public void cancelSession(UUID sessionId, UUID userId) {
         WorkoutSessionEntity session = sessionRepository.findById(sessionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.session_not_found"));
 
         if (!session.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your session");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.session_not_yours");
         }
 
         session.setStatus("cancelled");
@@ -157,10 +157,10 @@ public class SessionService {
     @Transactional
     public ExerciseAnalysisResponse submitExerciseAnalysis(UUID sessionId, UUID userId, ExerciseAnalysisRequest request) {
         WorkoutSessionEntity session = sessionRepository.findById(sessionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.session_not_found"));
 
         if (!session.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your session");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.session_not_yours");
         }
 
         UserEntity user = session.getUser();
@@ -175,8 +175,8 @@ public class SessionService {
         try {
             entity.setAnalysisDataJson(objectMapper.writeValueAsString(request.analysisData()));
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid analysisData JSON", e);
-        }
+                throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.invalid_analysisdata_json", e);
+            }
 
         entity = exerciseAnalysisRepository.save(entity);
 
@@ -194,10 +194,10 @@ public class SessionService {
     @Transactional(readOnly = true)
     public List<ExerciseAnalysisResponse> getExerciseAnalyses(UUID sessionId, UUID userId) {
         WorkoutSessionEntity session = sessionRepository.findById(sessionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.session_not_found"));
 
         if (!session.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your session");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.session_not_yours");
         }
 
         return exerciseAnalysisRepository.findBySessionId(userId, sessionId).stream()
@@ -230,15 +230,15 @@ public class SessionService {
     @Transactional
     public ExerciseRecommendationResponse applyLatestExerciseRecommendation(UUID sessionId, UUID analysisId, UUID userId) {
         WorkoutSessionEntity session = sessionRepository.findById(sessionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.session_not_found"));
         if (!session.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your session");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.session_not_yours");
         }
 
         ExerciseAnalysisEntity analysis = exerciseAnalysisRepository.findById(analysisId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.analysis_not_found"));
         if (analysis.getSession() == null || !analysis.getSession().getId().equals(sessionId) || !analysis.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Analysis does not belong to this session");
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.analysis_not_belong_to_session");
         }
 
         try {
@@ -248,7 +248,7 @@ public class SessionService {
 
             String exerciseType = analysis.getExerciseType();
             if (exerciseType == null || exerciseType.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Exercise type is required");
+                throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.exercise_type_required");
             }
 
             ExerciseRecommendationEntity entity = exerciseRecommendationRepository
@@ -271,10 +271,10 @@ public class SessionService {
                 objectMapper.readTree(entity.getAdjustmentsJson() == null ? "[]" : entity.getAdjustmentsJson()),
                 entity.getUpdatedAt()
             );
-        } catch (ResponseStatusException e) {
+        } catch (LocalizedResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Failed to apply recommendation", e);
+            throw new LocalizedResponseStatusException(HttpStatus.BAD_REQUEST, "error.failed_to_apply_recommendation", e);
         }
     }
 

@@ -39,10 +39,10 @@ public class TurnCredentialsService {
 
     public IceServerResponse buildIceServers(UUID userId) {
         if (turnHost == null || turnHost.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "TURN is not configured");
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "error.turn_not_configured");
         }
         if (turnSecret == null || turnSecret.isBlank() || "CHANGE_ME_TURN_SECRET".equalsIgnoreCase(turnSecret.trim())) {
-            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "TURN secret is not configured");
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "error.turn_secret_not_configured");
         }
 
         long expiresAt = Instant.now().getEpochSecond() + Math.max(60, ttlSeconds);
@@ -73,4 +73,3 @@ public class TurnCredentialsService {
         }
     }
 }
-

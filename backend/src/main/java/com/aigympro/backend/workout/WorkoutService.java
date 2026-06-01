@@ -2,13 +2,13 @@ package com.aigympro.backend.workout;
 
 import com.aigympro.backend.auth.UserEntity;
 import com.aigympro.backend.auth.UserRepository;
+import com.aigympro.backend.i18n.LocalizedResponseStatusException;
 import com.aigympro.backend.workout.dto.CreateWorkoutRequest;
 import com.aigympro.backend.workout.dto.WorkoutExerciseDto;
 import com.aigympro.backend.workout.dto.WorkoutPlanResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -44,14 +44,14 @@ public class WorkoutService {
     @Transactional(readOnly = true)
     public WorkoutPlanResponse getById(UUID id) {
         WorkoutPlanEntity plan = workoutPlanRepository.findByIdWithDetails(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout plan not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.workout_plan_not_found"));
         return toResponse(plan);
     }
 
     @Transactional
     public WorkoutPlanResponse create(UUID userId, CreateWorkoutRequest request) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         WorkoutPlanEntity plan = new WorkoutPlanEntity();
         plan.setUser(user);
@@ -106,11 +106,11 @@ public class WorkoutService {
     @Transactional
     public WorkoutPlanResponse update(UUID id, UUID userId, CreateWorkoutRequest request) {
         WorkoutPlanEntity plan = workoutPlanRepository.findByIdWithDetails(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout plan not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.workout_plan_not_found"));
 
         // Check ownership
         if (plan.getUser() != null && !plan.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You don't own this workout plan");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.workout_plan_not_owned");
         }
 
         plan.setName(request.name());
@@ -167,11 +167,11 @@ public class WorkoutService {
     @Transactional
     public void delete(UUID id, UUID userId) {
         WorkoutPlanEntity plan = workoutPlanRepository.findById(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workout plan not found"));
+            .orElseThrow(() -> new LocalizedResponseStatusException(HttpStatus.NOT_FOUND, "error.workout_plan_not_found"));
 
         // Check ownership
         if (plan.getUser() != null && !plan.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You don't own this workout plan");
+            throw new LocalizedResponseStatusException(HttpStatus.FORBIDDEN, "error.workout_plan_not_owned");
         }
 
         workoutPlanRepository.delete(plan);

@@ -3,6 +3,7 @@ from app.logic.exercises.base import BaseExerciseAnalyzer
 from app.logic.phases import PhaseDetector
 from app.logic.thresholds import PlankThresholds
 from app.pose.types import LandmarkIndex, Point3D
+from app.i18n import t
 from app.schemas import ExerciseType, Facing, FormError, JointAngles, Phase
 
 
@@ -11,9 +12,9 @@ class PlankAnalyzer(BaseExerciseAnalyzer):
 
     exercise_type = ExerciseType.PLANK
 
-    def __init__(self):
+    def __init__(self, lang: str | None = None):
         self.thresholds = PlankThresholds()
-        super().__init__()
+        super().__init__(lang=lang)
         self._hold_start_ms: int | None = None
         self._total_hold_ms = 0
 
@@ -101,7 +102,7 @@ class PlankAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=PLANK_HIP_SAG.code,
                     severity=PLANK_HIP_SAG.severity,
-                    message=PLANK_HIP_SAG.message,
+                    message=t(self.lang, PLANK_HIP_SAG.message_key),
                     affected_joints=PLANK_HIP_SAG.affected_joints,
                 )
             )
@@ -110,7 +111,7 @@ class PlankAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=PLANK_HIP_PIKE.code,
                     severity=PLANK_HIP_PIKE.severity,
-                    message=PLANK_HIP_PIKE.message,
+                    message=t(self.lang, PLANK_HIP_PIKE.message_key),
                     affected_joints=PLANK_HIP_PIKE.affected_joints,
                 )
             )
@@ -130,7 +131,7 @@ class PlankAnalyzer(BaseExerciseAnalyzer):
                 FormError(
                     code=PLANK_NECK_POSITION.code,
                     severity=PLANK_NECK_POSITION.severity,
-                    message=PLANK_NECK_POSITION.message,
+                    message=t(self.lang, PLANK_NECK_POSITION.message_key),
                     affected_joints=PLANK_NECK_POSITION.affected_joints,
                 )
             )

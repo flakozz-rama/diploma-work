@@ -17,9 +17,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { profileApi } from "@/lib/api";
 import { getApiBaseUrl } from "@/lib/config";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useI18n } from "@/contexts/I18nContext";
 
 export function Header() {
   const { user, logout } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
@@ -72,12 +75,16 @@ export function Header() {
   }, [apiBaseUrl, avatarUrl, user?.email]);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="flex h-16 items-center justify-end px-4 md:px-6">
         <div className="flex items-center gap-2 md:gap-4">
+          <LanguageSwitcher />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="relative h-10 w-10 rounded-full hover:ring-2 hover:ring-[#3B82F6]/20 transition-all">
+              <Button
+                variant="ghost"
+                className="relative h-10 w-10 rounded-full transition-all hover:ring-2 hover:ring-primary/20"
+              >
                 <Avatar>
                   <AvatarImage src={resolvedAvatarSrc} />
                   <AvatarFallback className="bg-gradient-to-br from-[#3B82F6] to-[#22D3EE] text-white font-medium">
@@ -89,7 +96,7 @@ export function Header() {
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel>
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium leading-none">Account</p>
+                  <p className="text-sm font-medium leading-none">{t("header.account")}</p>
                   <p className="text-xs leading-none text-muted-foreground truncate">
                     {user?.email || 'user@example.com'}
                   </p>
@@ -99,12 +106,12 @@ export function Header() {
               <DropdownMenuItem asChild>
                 <Link href="/profile" className="cursor-pointer">
                   <User className="mr-2 h-4 w-4" />
-                  Profile & Settings
+                  {t("header.profile_settings")}
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleLogout} className="text-[#EF4444] cursor-pointer focus:text-[#EF4444]">
-                Logout
+              <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-destructive focus:text-destructive">
+                {t("header.logout")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

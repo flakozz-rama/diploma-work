@@ -79,7 +79,7 @@ public class NutritionService {
     @Transactional
     public NutritionPlanResponse calculateAndSave(UUID userId, CalculateNutritionPlanRequest request) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         nutritionPlanRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
             .filter(NutritionPlanEntity::isActive)
@@ -121,7 +121,7 @@ public class NutritionService {
     @Transactional
     public NutritionDiaryEntryResponse addDiaryEntry(UUID userId, NutritionDiaryEntryCreateRequest request) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         NutritionDiaryEntryEntity entry = new NutritionDiaryEntryEntity();
         entry.setUser(user);
@@ -141,17 +141,17 @@ public class NutritionService {
     @Transactional
     public NutritionMealPlanGenerateResponse generateMealPlan(UUID userId, NutritionMealPlanGenerateRequest request) {
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         NutritionPlanEntity currentPlan = nutritionPlanRepository.findFirstByUserIdAndActiveTrueOrderByCreatedAtDesc(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No active nutrition plan"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "error.no_active_nutrition_plan"));
 
         LocalDate date = request.entryDate();
         boolean overwrite = request.overwrite() != null && request.overwrite();
 
         List<NutritionDiaryEntryEntity> existing = nutritionDiaryEntryRepository.findByUserIdAndEntryDateOrderByCreatedAtAsc(userId, date);
         if (!existing.isEmpty() && !overwrite) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Diary entries already exist for this date");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "error.diary_entries_already_exist_for_date");
         }
         if (!existing.isEmpty()) {
             nutritionDiaryEntryRepository.deleteAll(existing);
@@ -200,7 +200,7 @@ public class NutritionService {
         int fats
     ) {
         ProfileEntity profile = profileRepository.findByUserId(userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.profile_not_found"));
 
         profile.setGender(request.gender().trim().toLowerCase());
         profile.setHeightCm(request.heightCm());

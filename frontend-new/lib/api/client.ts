@@ -17,6 +17,20 @@ export const apiClient: AxiosInstance = axios.create({
 // Request interceptor to add Authorization header
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    // Add locale headers for backend i18n (ru/en/kz).
+    try {
+      const raw = storage.getItemSync('aigympro_locale');
+      const locale = raw && typeof raw === 'string' ? raw : null;
+      if (locale) {
+        config.headers['X-Lang'] = locale;
+        const acceptLanguage =
+          locale === 'en' ? 'en-US' : locale === 'kz' ? 'kk-KZ' : 'ru-RU';
+        config.headers['Accept-Language'] = acceptLanguage;
+      }
+    } catch {
+      // ignore
+    }
+
     // Get access token from synchronous cache (works on web and mobile)
     try {
       const stored = storage.getItemSync('auth_tokens');

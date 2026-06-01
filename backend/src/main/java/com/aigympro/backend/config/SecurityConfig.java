@@ -1,10 +1,12 @@
 package com.aigympro.backend.config;
 
 import com.aigympro.backend.auth.JwtAuthFilter;
-import jakarta.servlet.http.HttpServletResponse;
+import com.aigympro.backend.i18n.SecurityErrorHandlers;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.MessageSource;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -53,7 +55,12 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwt) throws Exception {
+    public SecurityFilterChain filterChain(
+        HttpSecurity http,
+        JwtAuthFilter jwt,
+        ObjectMapper objectMapper,
+        MessageSource messages
+    ) throws Exception {
 
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()));
         http.csrf(AbstractHttpConfigurer::disable);
@@ -65,11 +72,10 @@ public class SecurityConfig {
         http.formLogin(AbstractHttpConfigurer::disable);
         http.httpBasic(AbstractHttpConfigurer::disable);
 
+        // Localized JSON errors for auth/permission failures (mobile/web friendly).
         http.exceptionHandling(eh -> eh
-                .authenticationEntryPoint((req, res, ex) ->
-                        res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized"))
-                .accessDeniedHandler((req, res, ex) ->
-                        res.sendError(HttpServletResponse.SC_FORBIDDEN, "Forbidden"))
+            .authenticationEntryPoint(SecurityErrorHandlers.authenticationEntryPoint(objectMapper, messages))
+            .accessDeniedHandler(SecurityErrorHandlers.accessDeniedHandler(objectMapper, messages))
         );
 
         http.authorizeHttpRequests(auth -> auth

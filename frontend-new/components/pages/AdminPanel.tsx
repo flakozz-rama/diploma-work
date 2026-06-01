@@ -35,8 +35,10 @@ import type {
 } from "@/types/api";
 import { LoadingSpinner } from "../ui/loading-spinner";
 import { toast } from "sonner";
+import { useI18n } from "@/contexts/I18nContext";
 
 export function AdminPanel() {
+  const { t, localeTag } = useI18n();
   const [users, setUsers] = useState<AdminUserResponse[]>([]);
   const [workouts, setWorkouts] = useState<AdminWorkoutResponse[]>([]);
   const [consultations, setConsultations] = useState<AdminConsultationResponse[]>([]);
@@ -67,7 +69,7 @@ export function AdminPanel() {
         setNutritionDiary(diaryData);
       } catch (error) {
         console.error("Failed to load admin data:", error);
-        toast.error("Failed to load admin data");
+        toast.error(t("admin.toast.load_failed"));
       } finally {
         setLoading(false);
       }
@@ -88,7 +90,7 @@ export function AdminPanel() {
         setConsultationMessages(messages);
       } catch (error) {
         console.error("Failed to load consultation messages:", error);
-        toast.error("Failed to load consultation messages");
+        toast.error(t("admin.toast.messages_load_failed"));
       } finally {
         setConsultationMessagesLoading(false);
       }
@@ -110,10 +112,10 @@ export function AdminPanel() {
     try {
       const updated = await adminApi.updateUserStatus(user.id, nextStatus);
       setUsers((current) => current.map((item) => item.id === updated.id ? updated : item));
-      toast.success("User status updated");
+      toast.success(t("admin.toast.user_status_updated"));
     } catch (error) {
       console.error("Failed to update user status:", error);
-      toast.error("Failed to update user status");
+      toast.error(t("admin.toast.user_status_update_failed"));
     }
   };
 
@@ -121,10 +123,10 @@ export function AdminPanel() {
     try {
       const updated = await adminApi.updateUserRoles(user.id, [role]);
       setUsers((current) => current.map((item) => item.id === updated.id ? updated : item));
-      toast.success("User role updated");
+      toast.success(t("admin.toast.user_role_updated"));
     } catch (error) {
       console.error("Failed to update user role:", error);
-      toast.error("Failed to update user role");
+      toast.error(t("admin.toast.user_role_update_failed"));
     }
   };
 
@@ -132,10 +134,10 @@ export function AdminPanel() {
     try {
       const updated = await adminApi.updateWorkoutVisibility(workout.id, isPublic);
       setWorkouts((current) => current.map((item) => item.id === updated.id ? updated : item));
-      toast.success("Workout visibility updated");
+      toast.success(t("admin.toast.workout_visibility_updated"));
     } catch (error) {
       console.error("Failed to update workout visibility:", error);
-      toast.error("Failed to update workout visibility");
+      toast.error(t("admin.toast.workout_visibility_update_failed"));
     }
   };
 
@@ -143,10 +145,10 @@ export function AdminPanel() {
     try {
       await adminApi.deleteWorkout(workout.id);
       setWorkouts((current) => current.filter((item) => item.id !== workout.id));
-      toast.success("Workout deleted");
+      toast.success(t("admin.toast.workout_deleted"));
     } catch (error) {
       console.error("Failed to delete workout:", error);
-      toast.error("Failed to delete workout");
+      toast.error(t("admin.toast.workout_delete_failed"));
     }
   };
 
@@ -168,8 +170,8 @@ export function AdminPanel() {
   return (
     <div className="space-y-6">
       <div>
-        <h1>Admin Panel</h1>
-        <p className="text-[#64748B]">Manage users, roles, and workout visibility</p>
+        <h1>{t("admin.title")}</h1>
+        <p className="text-[#64748B]">{t("admin.subtitle")}</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -181,7 +183,7 @@ export function AdminPanel() {
               </div>
             </div>
             <div className="text-3xl font-bold text-[#3B82F6]">{activeUsers}</div>
-            <p className="text-sm text-[#64748B] mt-1">Active Users</p>
+            <p className="text-sm text-[#64748B] mt-1">{t("admin.stats.active_users")}</p>
           </CardContent>
         </Card>
 
@@ -193,7 +195,7 @@ export function AdminPanel() {
               </div>
             </div>
             <div className="text-3xl font-bold text-[#22D3EE]">{activeCoaches}</div>
-            <p className="text-sm text-[#64748B] mt-1">Coaches</p>
+            <p className="text-sm text-[#64748B] mt-1">{t("admin.stats.coaches")}</p>
           </CardContent>
         </Card>
 
@@ -205,7 +207,7 @@ export function AdminPanel() {
               </div>
             </div>
             <div className="text-3xl font-bold text-[#F59E0B]">{pendingReviews}</div>
-            <p className="text-sm text-[#64748B] mt-1">Private Workouts</p>
+            <p className="text-sm text-[#64748B] mt-1">{t("admin.stats.private_workouts")}</p>
           </CardContent>
         </Card>
 
@@ -217,7 +219,7 @@ export function AdminPanel() {
               </div>
             </div>
             <div className="text-3xl font-bold text-[#10B981]">{approvedThisWeek}</div>
-            <p className="text-sm text-[#64748B] mt-1">Public Workouts</p>
+            <p className="text-sm text-[#64748B] mt-1">{t("admin.stats.public_workouts")}</p>
           </CardContent>
         </Card>
       </div>
@@ -226,19 +228,19 @@ export function AdminPanel() {
         <TabsList className="grid w-full max-w-2xl grid-cols-4">
           <TabsTrigger value="users">
             <Users className="h-4 w-4 mr-2" />
-            User Management
+            {t("admin.tabs.users")}
           </TabsTrigger>
           <TabsTrigger value="content">
             <Shield className="h-4 w-4 mr-2" />
-            Workouts
+            {t("admin.tabs.workouts")}
           </TabsTrigger>
           <TabsTrigger value="consultations">
             <Clock className="h-4 w-4 mr-2" />
-            Consultations
+            {t("admin.tabs.consultations")}
           </TabsTrigger>
           <TabsTrigger value="nutrition">
             <CheckCircle className="h-4 w-4 mr-2" />
-            Nutrition
+            {t("admin.tabs.nutrition")}
           </TabsTrigger>
         </TabsList>
 
@@ -247,14 +249,14 @@ export function AdminPanel() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle>User Management</CardTitle>
-                  <CardDescription>Manage accounts, statuses, and role assignments</CardDescription>
+                  <CardTitle>{t("admin.users.title")}</CardTitle>
+                  <CardDescription>{t("admin.users.description")}</CardDescription>
                 </div>
                 <div className="flex gap-2">
                   <div className="relative w-64">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-[#64748B]" />
                     <Input
-                      placeholder="Search users..."
+                      placeholder={t("admin.users.search_placeholder")}
                       className="pl-10"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
@@ -267,12 +269,12 @@ export function AdminPanel() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>User</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Joined</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{t("admin.users.table.user")}</TableHead>
+                    <TableHead>{t("admin.users.table.email")}</TableHead>
+                    <TableHead>{t("admin.users.table.role")}</TableHead>
+                    <TableHead>{t("admin.users.table.status")}</TableHead>
+                    <TableHead>{t("admin.users.table.joined")}</TableHead>
+                    <TableHead className="text-right">{t("admin.users.table.actions")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -305,7 +307,7 @@ export function AdminPanel() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-[#64748B]">
-                        {new Date(user.createdAt).toLocaleDateString()}
+                        {new Date(user.createdAt).toLocaleDateString(localeTag)}
                       </TableCell>
                       <TableCell className="text-right">
                         <DropdownMenu>
@@ -315,15 +317,15 @@ export function AdminPanel() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                            <DropdownMenuLabel>{t("admin.users.menu.actions")}</DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => handleRoleChange(user, "USER")}>Set USER</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleRoleChange(user, "COACH")}>Set COACH</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleRoleChange(user, "SUPPORT")}>Set SUPPORT</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleRoleChange(user, "ADMIN")}>Set ADMIN</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleRoleChange(user, "USER")}>{t("admin.users.menu.set_user")}</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleRoleChange(user, "COACH")}>{t("admin.users.menu.set_coach")}</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleRoleChange(user, "SUPPORT")}>{t("admin.users.menu.set_support")}</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleRoleChange(user, "ADMIN")}>{t("admin.users.menu.set_admin")}</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem className="text-[#EF4444]" onClick={() => handleStatusToggle(user)}>
-                              {user.status === 'ACTIVE' ? 'Block User' : 'Activate User'}
+                              {user.status === 'ACTIVE' ? t("admin.users.menu.block_user") : t("admin.users.menu.activate_user")}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -339,8 +341,8 @@ export function AdminPanel() {
         <TabsContent value="content" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Workout Visibility</CardTitle>
-              <CardDescription>Approve workouts for public listing or remove them</CardDescription>
+              <CardTitle>{t("admin.workouts.title")}</CardTitle>
+              <CardDescription>{t("admin.workouts.description")}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
@@ -351,17 +353,17 @@ export function AdminPanel() {
                         <div className="flex-1">
                           <div className="flex items-center gap-3 mb-2">
                             <Badge variant="outline" className="border-[#3B82F6] text-[#3B82F6]">
-                              {item.category || "uncategorized"}
+                              {item.category || t("admin.workouts.uncategorized")}
                             </Badge>
                             <h4 className="font-medium">{item.name}</h4>
-                            <Badge variant="outline">{item.isPublic ? "PUBLIC" : "PRIVATE"}</Badge>
+                            <Badge variant="outline">{item.isPublic ? t("admin.workouts.public") : t("admin.workouts.private")}</Badge>
                           </div>
                           <div className="flex items-center gap-4 text-sm text-[#64748B]">
-                            <span>By {item.creatorName}</span>
+                            <span>{t("admin.workouts.by", { name: item.creatorName })}</span>
                             <span>•</span>
                             <span>{item.difficulty}</span>
                             <span>•</span>
-                            <span>{new Date(item.createdAt).toLocaleDateString()}</span>
+                            <span>{new Date(item.createdAt).toLocaleDateString(localeTag)}</span>
                           </div>
                         </div>
                         <div className="flex gap-2">
@@ -370,7 +372,7 @@ export function AdminPanel() {
                             size="sm"
                             onClick={() => handleWorkoutVisibility(item, !item.isPublic)}
                           >
-                            {item.isPublic ? "Make Private" : "Publish"}
+                            {item.isPublic ? t("admin.workouts.make_private") : t("admin.workouts.publish")}
                           </Button>
                           <Button
                             variant="outline"
@@ -379,7 +381,7 @@ export function AdminPanel() {
                             onClick={() => handleWorkoutDelete(item)}
                           >
                             <XCircle className="h-4 w-4 mr-1" />
-                            Delete
+                            {t("common.delete")}
                           </Button>
                         </div>
                       </div>
@@ -391,23 +393,23 @@ export function AdminPanel() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="consultations" className="space-y-6">
-          <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-            <Card>
-              <CardHeader>
-                <CardTitle>Consultation Moderation</CardTitle>
-                <CardDescription>Admin oversight for consultation workflow, statuses, and message content</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Table>
+	        <TabsContent value="consultations" className="space-y-6">
+	          <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+	            <Card>
+	              <CardHeader>
+	                <CardTitle>{t("admin.consultations.title")}</CardTitle>
+	                <CardDescription>{t("admin.consultations.description")}</CardDescription>
+	              </CardHeader>
+	              <CardContent>
+	                <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead>Requester</TableHead>
-                      <TableHead>Goal</TableHead>
-                      <TableHead>Assigned</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Created</TableHead>
-                    </TableRow>
+	                    <TableRow>
+	                      <TableHead>{t("admin.consultations.table.requester")}</TableHead>
+	                      <TableHead>{t("admin.consultations.table.goal")}</TableHead>
+	                      <TableHead>{t("admin.consultations.table.assigned")}</TableHead>
+	                      <TableHead>{t("admin.consultations.table.status")}</TableHead>
+	                      <TableHead>{t("admin.consultations.table.created")}</TableHead>
+	                    </TableRow>
                   </TableHeader>
                   <TableBody>
                     {consultations.map((consultation) => (
@@ -419,9 +421,9 @@ export function AdminPanel() {
                         <TableCell>
                           <div className="font-medium">{consultation.requesterName}</div>
                           <div className="text-xs text-[#64748B]">{consultation.requesterEmail}</div>
-                        </TableCell>
-                        <TableCell>{consultation.goal}</TableCell>
-                        <TableCell>{consultation.assignedUserName || consultation.assignedRole}</TableCell>
+	                        </TableCell>
+	                        <TableCell>{consultation.goal}</TableCell>
+	                        <TableCell>{consultation.assignedUserName || consultation.assignedRole}</TableCell>
                         <TableCell>
                           <Select value={consultation.status} onValueChange={async (value) => {
                             const updated = await adminApi.updateConsultationStatus(consultation.id, value);
@@ -436,79 +438,85 @@ export function AdminPanel() {
                               <SelectItem value="CANCELLED">CANCELLED</SelectItem>
                             </SelectContent>
                           </Select>
-                        </TableCell>
-                        <TableCell>{new Date(consultation.createdAt).toLocaleDateString()}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+	                        </TableCell>
+	                        <TableCell>{new Date(consultation.createdAt).toLocaleDateString(localeTag)}</TableCell>
+	                      </TableRow>
+	                    ))}
+	                  </TableBody>
+	                </Table>
+	              </CardContent>
+	            </Card>
 
-            <Card className="h-fit">
-              <CardHeader>
-                <CardTitle className="text-lg">Messages</CardTitle>
-                <CardDescription>{selectedConsultationId ? `Consultation ${selectedConsultationId.slice(0, 8)}` : "Select a consultation"}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {consultationMessagesLoading ? (
-                  <p className="text-sm text-[#64748B]">Loading messages...</p>
-                ) : consultationMessages.length === 0 ? (
-                  <p className="text-sm text-[#64748B]">No messages.</p>
-                ) : (
+	            <Card className="h-fit">
+	              <CardHeader>
+	                <CardTitle className="text-lg">{t("admin.messages.title")}</CardTitle>
+	                <CardDescription>
+	                  {selectedConsultationId
+	                    ? t("admin.messages.consultation_label", { id: selectedConsultationId.slice(0, 8) })
+	                    : t("admin.messages.select_consultation")}
+	                </CardDescription>
+	              </CardHeader>
+	              <CardContent className="space-y-3">
+	                {consultationMessagesLoading ? (
+	                  <p className="text-sm text-[#64748B]">{t("admin.messages.loading")}</p>
+	                ) : consultationMessages.length === 0 ? (
+	                  <p className="text-sm text-[#64748B]">{t("admin.messages.empty")}</p>
+	                ) : (
                   <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-xl border p-3">
                     {consultationMessages.map((msg) => (
                       <div key={msg.id} className="rounded-xl border bg-white p-3">
                         <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <div className="text-sm font-medium">{msg.authorName} <span className="text-xs text-[#64748B]">({msg.authorRole})</span></div>
-                            <div className="text-xs text-[#64748B]">{new Date(msg.createdAt).toLocaleString()}</div>
-                          </div>
+	                            <div>
+	                              <div className="text-sm font-medium">{msg.authorName} <span className="text-xs text-[#64748B]">({msg.authorRole})</span></div>
+	                              <div className="text-xs text-[#64748B]">{new Date(msg.createdAt).toLocaleString(localeTag)}</div>
+	                            </div>
                           <div className="flex gap-2">
                             <Button
                               variant="outline"
                               size="sm"
                               className="text-[#EF4444] border-[#EF4444] hover:bg-[#EF4444]/10"
                               onClick={async () => {
-                                await adminApi.deleteConsultationMessage(msg.id, false);
-                                await refreshConsultationMessages();
-                                toast.success("Message deleted");
-                              }}
-                            >
-                              Delete
-                            </Button>
+	                                await adminApi.deleteConsultationMessage(msg.id, false);
+	                                await refreshConsultationMessages();
+	                                toast.success(t("admin.toast.message_deleted"));
+	                              }}
+	                            >
+	                              {t("common.delete")}
+	                            </Button>
                             <Button
                               variant="outline"
                               size="sm"
                               className="text-[#EF4444] border-[#EF4444] hover:bg-[#EF4444]/10"
                               onClick={async () => {
-                                await adminApi.deleteConsultationMessage(msg.id, true);
-                                await refreshConsultationMessages();
-                                toast.success("Message + attachment deleted");
-                              }}
-                            >
-                              Delete + file
-                            </Button>
-                          </div>
-                        </div>
+	                                await adminApi.deleteConsultationMessage(msg.id, true);
+	                                await refreshConsultationMessages();
+	                                toast.success(t("admin.toast.message_and_attachment_deleted"));
+	                              }}
+	                            >
+	                              {t("admin.messages.delete_with_file")}
+	                            </Button>
+	                          </div>
+	                        </div>
                         {msg.messageText ? <div className="mt-2 text-sm">{msg.messageText}</div> : null}
-                        {msg.attachmentUrl ? (
-                          <div className="mt-2 flex items-center justify-between gap-3">
-                            <a className="text-xs underline text-[#2563EB]" href={msg.attachmentUrl} target="_blank" rel="noreferrer">Open attachment</a>
-                            {msg.attachmentKey ? (
+	                        {msg.attachmentUrl ? (
+	                          <div className="mt-2 flex items-center justify-between gap-3">
+	                            <a className="text-xs underline text-[#2563EB]" href={msg.attachmentUrl} target="_blank" rel="noreferrer">
+	                              {t("admin.messages.open_attachment")}
+	                            </a>
+	                            {msg.attachmentKey ? (
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={async () => {
-                                  await adminApi.deleteFileByKey(msg.attachmentKey!);
-                                  toast.success("File deleted");
-                                }}
-                              >
-                                Delete file
-                              </Button>
-                            ) : null}
-                          </div>
-                        ) : null}
+	                                onClick={async () => {
+	                                  await adminApi.deleteFileByKey(msg.attachmentKey!);
+	                                  toast.success(t("admin.toast.file_deleted"));
+	                                }}
+	                              >
+	                                {t("admin.messages.delete_file")}
+	                              </Button>
+	                            ) : null}
+	                          </div>
+	                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -518,23 +526,23 @@ export function AdminPanel() {
           </div>
         </TabsContent>
 
-        <TabsContent value="nutrition" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Nutrition Plan Moderation</CardTitle>
-              <CardDescription>Inspect saved plans across users and remove invalid data</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
+	        <TabsContent value="nutrition" className="space-y-6">
+	          <Card>
+	            <CardHeader>
+	              <CardTitle>{t("admin.nutrition_plans.title")}</CardTitle>
+	              <CardDescription>{t("admin.nutrition_plans.description")}</CardDescription>
+	            </CardHeader>
+	            <CardContent>
+	              <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>User</TableHead>
-                    <TableHead>Goal</TableHead>
-                    <TableHead>Macros</TableHead>
-                    <TableHead>Active</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
+	                  <TableRow>
+	                    <TableHead>{t("admin.nutrition_plans.table.user")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_plans.table.goal")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_plans.table.macros")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_plans.table.active")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_plans.table.created")}</TableHead>
+	                    <TableHead className="text-right">{t("admin.nutrition_plans.table.action")}</TableHead>
+	                  </TableRow>
                 </TableHeader>
                 <TableBody>
                   {nutritionPlans.map((plan) => (
@@ -543,18 +551,18 @@ export function AdminPanel() {
                         <div className="font-medium">{plan.userName}</div>
                         <div className="text-xs text-[#64748B]">{plan.userEmail}</div>
                       </TableCell>
-                      <TableCell>{plan.goal}</TableCell>
-                      <TableCell>{plan.calories} kcal • {plan.protein}/{plan.carbs}/{plan.fats}</TableCell>
-                      <TableCell>{plan.active ? "Yes" : "No"}</TableCell>
-                      <TableCell>{new Date(plan.createdAt).toLocaleDateString()}</TableCell>
-                      <TableCell className="text-right">
+	                      <TableCell>{plan.goal}</TableCell>
+	                      <TableCell>{plan.calories} kcal • {plan.protein}/{plan.carbs}/{plan.fats}</TableCell>
+	                      <TableCell>{plan.active ? t("common.yes") : t("common.no")}</TableCell>
+	                      <TableCell>{new Date(plan.createdAt).toLocaleDateString(localeTag)}</TableCell>
+	                      <TableCell className="text-right">
                         <Button variant="outline" size="sm" onClick={async () => {
                           await adminApi.deleteNutritionPlan(plan.id);
                           setNutritionPlans((current) => current.filter((item) => item.id !== plan.id));
-                        }}>
-                          Delete
-                        </Button>
-                      </TableCell>
+	                        }}>
+	                          {t("common.delete")}
+	                        </Button>
+	                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -562,23 +570,23 @@ export function AdminPanel() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Nutrition Diary Moderation</CardTitle>
-              <CardDescription>Inspect diary entries across users and remove invalid or spam data</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
+	          <Card>
+	            <CardHeader>
+	              <CardTitle>{t("admin.nutrition_diary.title")}</CardTitle>
+	              <CardDescription>{t("admin.nutrition_diary.description")}</CardDescription>
+	            </CardHeader>
+	            <CardContent>
+	              <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>User</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Meal</TableHead>
-                    <TableHead>Title</TableHead>
-                    <TableHead>Macros</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
+	                  <TableRow>
+	                    <TableHead>{t("admin.nutrition_diary.table.user")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_diary.table.date")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_diary.table.meal")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_diary.table.title")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_diary.table.macros")}</TableHead>
+	                    <TableHead>{t("admin.nutrition_diary.table.created")}</TableHead>
+	                    <TableHead className="text-right">{t("admin.nutrition_diary.table.action")}</TableHead>
+	                  </TableRow>
                 </TableHeader>
                 <TableBody>
                   {nutritionDiary.map((entry) => (
@@ -587,20 +595,20 @@ export function AdminPanel() {
                         <div className="font-medium">{entry.userName}</div>
                         <div className="text-xs text-[#64748B]">{entry.userEmail}</div>
                       </TableCell>
-                      <TableCell>{new Date(entry.entryDate).toLocaleDateString()}</TableCell>
-                      <TableCell className="uppercase text-xs">{entry.mealType}</TableCell>
-                      <TableCell>{entry.title}</TableCell>
-                      <TableCell>{entry.calories} kcal • {entry.protein}/{entry.carbs}/{entry.fats}</TableCell>
-                      <TableCell>{new Date(entry.createdAt).toLocaleDateString()}</TableCell>
-                      <TableCell className="text-right">
+	                      <TableCell>{new Date(entry.entryDate).toLocaleDateString(localeTag)}</TableCell>
+	                      <TableCell className="uppercase text-xs">{entry.mealType}</TableCell>
+	                      <TableCell>{entry.title}</TableCell>
+	                      <TableCell>{entry.calories} kcal • {entry.protein}/{entry.carbs}/{entry.fats}</TableCell>
+	                      <TableCell>{new Date(entry.createdAt).toLocaleDateString(localeTag)}</TableCell>
+	                      <TableCell className="text-right">
                         <Button variant="outline" size="sm" onClick={async () => {
-                          await adminApi.deleteNutritionDiaryEntry(entry.id);
-                          setNutritionDiary((current) => current.filter((item) => item.id !== entry.id));
-                          toast.success("Diary entry deleted");
-                        }}>
-                          Delete
-                        </Button>
-                      </TableCell>
+	                          await adminApi.deleteNutritionDiaryEntry(entry.id);
+	                          setNutritionDiary((current) => current.filter((item) => item.id !== entry.id));
+	                          toast.success(t("admin.toast.diary_entry_deleted"));
+	                        }}>
+	                          {t("common.delete")}
+	                        </Button>
+	                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

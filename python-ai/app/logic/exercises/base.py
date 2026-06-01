@@ -5,6 +5,7 @@ from app.logic.facing import detect_facing
 from app.logic.features import calculate_joint_angles
 from app.logic.phases import PhaseDetector, PhaseTransition
 from app.pose.types import Point3D
+from app.i18n import normalize_lang
 from app.schemas import (
     ExerciseType,
     Facing,
@@ -33,7 +34,8 @@ class BaseExerciseAnalyzer(ABC):
 
     exercise_type: ExerciseType
 
-    def __init__(self):
+    def __init__(self, lang: str | None = None):
+        self.lang = normalize_lang(lang)
         self._phase_detector = self._create_phase_detector()
         self._current_rep = RepState()
         self._completed_reps: list[RepSummary] = []

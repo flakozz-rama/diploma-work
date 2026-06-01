@@ -78,7 +78,7 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest req) {
         users.findByEmailIgnoreCase(req.email()).ifPresent(u -> {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already used");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "error.email_already_used");
         });
 
         var u = new UserEntity();
@@ -89,7 +89,7 @@ public class AuthService {
 
         // роль USER
         var roleUser = roles.findByCode("USER")
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Role USER not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "error.role_user_not_found"));
         var link = new UserRoleEntity();
         link.setUserId(u.getId());
         link.setRoleId(roleUser.getId());
@@ -108,10 +108,10 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest req) {
         var u = users.findByEmailIgnoreCase(req.email())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Bad credentials"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.bad_credentials"));
 
         if (!encoder.matches(req.password(), u.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Bad credentials");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.bad_credentials");
         }
 
         return issueTokens(u);
@@ -120,7 +120,7 @@ public class AuthService {
     @Transactional
     public AuthResponse loginWithGoogle(GoogleOAuthRequest req) {
         if (googleClientId == null || googleClientId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Google OAuth is not configured");
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "error.google_oauth_not_configured");
         }
 
         Map<String, Object> tokenInfo;
@@ -129,27 +129,27 @@ public class AuthService {
                 java.net.URLEncoder.encode(req.idToken(), StandardCharsets.UTF_8);
             tokenInfo = restTemplate.getForObject(url, Map.class);
         } catch (RestClientException e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google token");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.google_token_invalid");
         }
 
         if (tokenInfo == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google token");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.google_token_invalid");
         }
 
         String aud = Objects.toString(tokenInfo.get("aud"), "");
         if (!googleClientId.equals(aud)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google token audience");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.google_token_audience_invalid");
         }
 
         String email = Objects.toString(tokenInfo.get("email"), "").trim();
         if (email.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token missing email");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.google_token_missing_email");
         }
 
         String emailVerified = Objects.toString(tokenInfo.get("email_verified"), "false");
         boolean verified = "true".equalsIgnoreCase(emailVerified) || "1".equals(emailVerified);
         if (!verified) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google email is not verified");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.google_email_not_verified");
         }
 
         UserEntity user = users.findByEmailIgnoreCase(email).orElseGet(() -> {
@@ -160,7 +160,7 @@ public class AuthService {
             created = users.save(created);
 
             var roleUser = roles.findByCode("USER")
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Role USER not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "error.role_user_not_found"));
             var link = new UserRoleEntity();
             link.setUserId(created.getId());
             link.setRoleId(roleUser.getId());
@@ -187,7 +187,7 @@ public class AuthService {
         });
 
         if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is blocked");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "error.user_blocked");
         }
 
         return issueTokens(user);
@@ -196,7 +196,7 @@ public class AuthService {
     @Transactional
     public AuthResponse loginWithApple(AppleOAuthRequest req) {
         if (appleClientId == null || appleClientId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Apple OAuth is not configured");
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "error.apple_oauth_not_configured");
         }
 
         Jwt jwtToken = verifyAppleIdentityToken(req.identityToken());
@@ -204,12 +204,12 @@ public class AuthService {
         List<String> audience = jwtToken.getAudience();
         String aud = (audience == null || audience.isEmpty()) ? "" : audience.get(0);
         if (!appleClientId.equals(aud)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Apple token audience");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.apple_token_audience_invalid");
         }
 
         String email = jwtToken.getClaimAsString("email");
         if (email == null || email.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Apple token missing email");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.apple_token_missing_email");
         }
 
         Object emailVerifiedObj = jwtToken.getClaims().get("email_verified");
@@ -217,7 +217,7 @@ public class AuthService {
         if (emailVerifiedObj instanceof Boolean b) verified = b;
         if (emailVerifiedObj instanceof String s) verified = "true".equalsIgnoreCase(s) || "1".equals(s);
         if (!verified) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Apple email is not verified");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.apple_email_not_verified");
         }
 
         UserEntity user = users.findByEmailIgnoreCase(email).orElseGet(() -> {
@@ -228,7 +228,7 @@ public class AuthService {
             created = users.save(created);
 
             var roleUser = roles.findByCode("USER")
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Role USER not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "error.role_user_not_found"));
             var link = new UserRoleEntity();
             link.setUserId(created.getId());
             link.setRoleId(roleUser.getId());
@@ -239,7 +239,7 @@ public class AuthService {
         });
 
         if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is blocked");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "error.user_blocked");
         }
 
         return issueTokens(user);
@@ -249,10 +249,10 @@ public class AuthService {
         var hash = sha256(req.refreshToken());
 
         var rt = refreshTokens.findByTokenHash(hash)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.invalid_refresh"));
 
         if (rt.isRevoked() || rt.getExpiresAt().isBefore(OffsetDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.invalid_refresh");
         }
 
         // ротация: помечаем старый как revoked и выдаем новый
@@ -260,7 +260,7 @@ public class AuthService {
         refreshTokens.save(rt);
 
         var u = users.findById(rt.getUserId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.invalid_refresh"));
 
         return issueTokens(u, Optional.of(rt.getId()));
     }
@@ -299,18 +299,18 @@ public class AuthService {
     public void resetPassword(ResetPasswordRequest req) {
         String tokenHash = sha256(req.resetToken());
         PasswordResetTokenEntity token = passwordResetTokens.findByTokenHash(tokenHash)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid reset token"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.invalid_reset_token"));
 
         if (token.isUsed() || token.getExpiresAt().isBefore(OffsetDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid reset token");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.invalid_reset_token");
         }
 
         UserEntity user = token.getUser();
         if (user == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid reset token");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.invalid_reset_token");
         }
         if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is blocked");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "error.user_blocked");
         }
 
         user.setPasswordHash(encoder.encode(req.newPassword()));
@@ -335,7 +335,7 @@ public class AuthService {
 
     public MeResponse me(UUID userId) {
         var u = users.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "error.user_not_found"));
 
         var r = userRoles.findByUserId(u.getId());
         var roleCodes = r.stream()
@@ -391,7 +391,7 @@ public class AuthService {
             JwtDecoder decoder = buildAppleJwtDecoder();
             return decoder.decode(identityToken);
         } catch (JwtException e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Apple token");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "error.apple_token_invalid");
         }
     }
 
