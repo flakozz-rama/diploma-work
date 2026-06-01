@@ -4,7 +4,6 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
 import { CallRoot } from "@/components/calls/CallRoot";
 import { I18nProvider } from "@/contexts/I18nContext";
-import { ThemeProvider } from "@/components/ThemeProvider";
 
 export const metadata: Metadata = {
   title: "AI Gym Pro",
@@ -33,16 +32,14 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icon-192x192.png" />
       </head>
       <body className="antialiased">
-        <ThemeProvider>
-          <I18nProvider>
-            <AuthProvider>
-              <CallRoot>
-                {children}
-                <Toaster />
-              </CallRoot>
-            </AuthProvider>
-          </I18nProvider>
-        </ThemeProvider>
+        <I18nProvider>
+          <AuthProvider>
+            <CallRoot>
+              {children}
+              <Toaster />
+            </CallRoot>
+          </AuthProvider>
+        </I18nProvider>
       </body>
     </html>
   );
