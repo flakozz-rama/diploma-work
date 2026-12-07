@@ -5,14 +5,14 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
       POSTGRES_DB: ${POSTGRES_DB:-ai_gym_pro}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_gym_pro"]
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -25,11 +25,11 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in infra/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in infra/.env}
     ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio_data:/data
     networks:
@@ -47,13 +47,13 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_DB: ai_gym_pro
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ai_gym_pro
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:3000,http://localhost:3002,http://localhost:8080}
-      JWT_SECRET: ${JWT_SECRET:-YWJlNnlWd5bS1wcm8tMTIzNDU2Nzg5MC1zZWNyZXQta2V5LXNwcmluZw==}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in infra/.env}
       JWT_ACCESS_TTL_MINUTES: ${JWT_ACCESS_TTL_MINUTES:-60}
       JWT_REFRESH_TTL_MINUTES: ${JWT_REFRESH_TTL_MINUTES:-43200}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -72,8 +72,8 @@ services:
       ONESIGNAL_REST_API_KEY: ${ONESIGNAL_REST_API_KEY:-}
       PYTHON_AI_URL: http://python-ai:8000
       STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in infra/.env}
+      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in infra/.env}
       STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
       STORAGE_BUCKET: ${STORAGE_BUCKET:-aigympro-assets}
       STORAGE_PUBLIC_BASE_URL: ${STORAGE_PUBLIC_BASE_URL:-http://localhost:9000/aigympro-assets}
@@ -89,7 +89,7 @@ services:
       TURN_HOST: ${TURN_HOST:-localhost}
       TURN_PORT: ${TURN_PORT:-3478}
       TURN_REALM: ${TURN_REALM:-aigympro}
-      TURN_SECRET: ${TURN_SECRET:-CHANGE_ME_TURN_SECRET}
+      TURN_SECRET: ${TURN_SECRET:?Set TURN_SECRET in infra/.env}
       TURN_TTL_SECONDS: ${TURN_TTL_SECONDS:-3600}
     ports:
       - "${BACKEND_PORT:-8080}:8080"
@@ -189,7 +189,7 @@ services:
       - --fingerprint
       - --realm=${TURN_REALM:-aigympro}
       - --use-auth-secret
-      - --static-auth-secret=${TURN_SECRET:-CHANGE_ME_TURN_SECRET}
+      - --static-auth-secret=${TURN_SECRET:?Set TURN_SECRET in infra/.env}
       - --no-multicast-peers
       - --no-cli
       - --no-tls

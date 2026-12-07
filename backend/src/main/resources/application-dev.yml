@@ -2,7 +2,7 @@ spring:
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:ai_gym_pro}
     username: ${POSTGRES_USER:postgres}
-    password: ${POSTGRES_PASSWORD:postgres}
+    password: ${POSTGRES_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -17,7 +17,7 @@ spring:
     enabled: true
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:ai_gym_pro}
     user: ${POSTGRES_USER:postgres}
-    password: ${POSTGRES_PASSWORD:postgres}
+    password: ${POSTGRES_PASSWORD}
     baseline-on-migrate: true
   servlet:
     multipart:
@@ -30,7 +30,7 @@ app:
   cors:
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://localhost:3002,http://localhost:8080}
   jwt:
-    secret: ${JWT_SECRET:YWJlNnlWd5bS1wcm8tMTIzNDU2Nzg5MC1zZWNyZXQta2V5LXNwcmluZw==}
+    secret: ${JWT_SECRET}
     access-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:60}
     refreshTtl: ${JWT_REFRESH_TTL_MINUTES:43200}
 
@@ -38,8 +38,8 @@ app:
     url: ${PYTHON_AI_URL:http://localhost:8000}
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
-    access-key: ${STORAGE_ACCESS_KEY:minioadmin}
-    secret-key: ${STORAGE_SECRET_KEY:minioadmin}
+    access-key: ${STORAGE_ACCESS_KEY}
+    secret-key: ${STORAGE_SECRET_KEY}
     region: ${STORAGE_REGION:us-east-1}
     bucket: ${STORAGE_BUCKET:aigympro-assets}
     public-base-url: ${STORAGE_PUBLIC_BASE_URL:http://localhost:9000/aigympro-assets}
@@ -72,7 +72,7 @@ app:
       host: ${TURN_HOST:localhost}
       port: ${TURN_PORT:3478}
       realm: ${TURN_REALM:aigympro}
-      secret: ${TURN_SECRET:CHANGE_ME_TURN_SECRET}
+      secret: ${TURN_SECRET}
       ttl-seconds: ${TURN_TTL_SECONDS:3600}
 
 server:

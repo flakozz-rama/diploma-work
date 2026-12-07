@@ -1,412 +1,134 @@
-# AI Gym Pro - Full Stack Application
+# AI Gym Pro
 
-AI-powered fitness training platform with real-time exercise analysis, workout tracking, and progress monitoring.
+AI-assisted cross-platform fitness application developed as an undergraduate Software Engineering capstone at International Information Technology University (IITU), Almaty, Kazakhstan, in 2026.
 
-## 🏗️ Architecture
+The system combines workout management, real-time pose estimation and exercise feedback, progress tracking, nutrition planning, and communication with coaches. It is an academic prototype, not a clinically validated coaching or medical system.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        Frontend (Next.js)                    │
-│                    localhost:3000 / :3002                    │
-└───────────────┬─────────────────────────────────────────────┘
-                │
-                ├──────────────┬────────────────┐
-                │              │                │
-                ▼              ▼                ▼
-┌───────────────────┐  ┌──────────────┐  ┌─────────────────┐
-│  Spring Boot API  │  │  Python AI   │  │   PostgreSQL    │
-│   localhost:8080  │  │localhost:8000│  │ localhost:5433  │
-│                   │  │              │  │                 │
-│  • Auth (JWT)     │  │  • MediaPipe │  │  • Users        │
-│  • Profiles       │  │  • Pose Det. │  │  • Workouts     │
-│  • Workouts       │  │  • 5 Analyzers│  │  • Sessions    │
-│  • Sessions       │  │  • WebSocket │  │  • Progress     │
-│  • Progress       │  │  • Real-time │  │                 │
-└───────────────────┘  └──────────────┘  └─────────────────┘
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Web / mobile client] -->|REST| B[Spring Boot API]
+    U -->|WebSocket frames| A[FastAPI pose analysis]
+    A -->|Landmarks and feedback| U
+    B --> D[(PostgreSQL)]
+    B --> S[(MinIO / S3)]
+    U -. WebRTC .-> T[TURN relay]
 ```
 
-## 📦 Project Structure
+| Component | Technology | Responsibility |
+| --- | --- | --- |
+| Frontend | Next.js, React, TypeScript, Capacitor | User interface, camera, workout and coaching workflows |
+| Backend | Java 21, Spring Boot, Spring Security | Authentication, application logic, persistence and integrations |
+| AI service | Python 3.11, FastAPI, MediaPipe | Pose landmarks, exercise-specific analysis and feedback |
+| Persistence | PostgreSQL, Flyway, MinIO/S3 | Relational data, migrations and object storage |
+| Infrastructure | Docker Compose, Kubernetes/k3s, Helm, GitHub Actions | Packaging and deployment |
 
-```
-.
-├── frontend-new/          # Next.js 15 Frontend
-│   ├── app/              # Next.js App Router
-│   │   ├── (auth)/      # Auth pages (login, register)
-│   │   └── (dashboard)/ # Protected pages
-│   ├── components/       # React components
-│   ├── contexts/         # React Context (Auth)
-│   ├── hooks/           # Custom hooks (useWebSocket)
-│   ├── lib/             # Services & utilities
-│   └── public/          # Static assets
-│
-├── backend/              # Spring Boot Backend
-│   └── src/main/
-│       ├── java/com/aigympro/backend/
-│       │   ├── auth/    # JWT Authentication
-│       │   ├── profile/ # User profiles
-│       │   ├── workout/ # Workout plans
-│       │   ├── session/ # Training sessions
-│       │   └── progress/# Progress tracking
-│       └── resources/
-│           └── db/migration/ # Flyway migrations
-│
-├── python-ai/            # Python AI Service
-│   └── app/
-│       ├── logic/       # Exercise analyzers
-│       │   └── exercises/
-│       │       ├── squat.py
-│       │       ├── pushup.py
-│       │       ├── lunge.py
-│       │       ├── plank.py
-│       │       └── deadlift.py
-│       ├── pose/        # MediaPipe integration
-│       ├── runtime/     # Session management
-│       └── api/         # FastAPI & WebSocket
-│
-└── infra/               # Infrastructure
-    ├── docker-compose.yml
-    ├── docker-compose.dev.yml
-    └── nginx/           # Reverse proxy config
-```
+The pose pipeline processes camera frames, estimates landmarks and applies exercise-specific logic to assess movement and count repetitions. The five analyzers cover squats, push-ups, lunges, planks and deadlifts. Feedback depends on camera position, lighting and landmark quality; the application does not claim clinical accuracy.
 
-## 🚀 Quick Start
+## Repository layout
 
-### Prerequisites
+- `frontend-new/` — web/mobile client
+- `backend/` — Spring Boot application and database migrations
+- `python-ai/` — pose analysis service
+- `infra/` — Docker Compose and reverse-proxy configuration
+- `k8s/` — Kubernetes deployment configuration
+- `.github/workflows/` — container image automation
 
-- Node.js 18+ & npm
-- Java 17+
-- Python 3.11+
-- PostgreSQL 16
-- Docker & Docker Compose (optional)
+## Local setup
 
-### 1. Clone & Setup
+Install Git, Docker and Docker Compose. The container-based setup avoids installing the individual language runtimes on the host.
 
 ```bash
-git clone <repository-url>
-cd diploma-iitu
+git clone https://github.com/flakozz-rama/diploma-work.git
+cd diploma-work/infra
+cp .env.example .env
 ```
 
-### 2. Environment Variables
-
-Copy environment files:
+Fill in the empty credentials in `.env` before starting. Generate a separate random value for each secret, for example:
 
 ```bash
-# Frontend
-cp frontend-new/.env.local.example frontend-new/.env.local
-
-# Backend
-cp backend/.env.example backend/.env
-
-# Python AI
-cp python-ai/.env.example python-ai/.env
-
-# Infra (for Docker)
-cp infra/.env.example infra/.env
+openssl rand -base64 48  # JWT_SECRET
+openssl rand -hex 24     # run separately for each password / TURN_SECRET
 ```
 
-Edit the files with your configuration.
-
-### 3. Start with Docker (Recommended)
+Set `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, `JWT_SECRET` and `TURN_SECRET`. Keep the generated values private. The local MinIO username is configurable. External services such as OAuth, email, push notifications and OpenAI require their own credentials if used.
 
 ```bash
-cd infra
-docker-compose up -d
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps
 ```
 
-Services will be available at:
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8080
-- Python AI: http://localhost:8000
-- PostgreSQL: localhost:5433
+Default local endpoints:
 
-### 4. Start Manually (Development)
+| Service | Endpoint |
+| --- | --- |
+| Frontend | http://localhost:3000 |
+| Spring Boot API | http://localhost:8080 |
+| OpenAPI / Swagger | http://localhost:8080/swagger-ui.html |
+| AI service | http://localhost:8000 |
+| AI API documentation | http://localhost:8000/docs |
+| PostgreSQL | localhost:5433 |
+| MinIO console | http://localhost:9001 |
 
-#### PostgreSQL
+The Compose configuration is for local review; do not expose it directly to the Internet.
 
-```bash
-# Start PostgreSQL on port 5433
-docker run -d \
-  -p 5433:5432 \
-  -e POSTGRES_DB=ai_gym_pro \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  postgres:16-alpine
-```
+### Development and verification
 
-#### Backend
+The backend Gradle toolchain requires Java 21. The frontend Dockerfile uses Node.js 20 and npm; the AI container uses Python 3.11.
 
 ```bash
-cd backend
-./gradlew bootRun
-# API will be available at http://localhost:8080
-```
-
-#### Python AI
-
-```bash
-cd python-ai
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-# AI service will be available at http://localhost:8000
-```
-
-#### Frontend
-
-```bash
-cd frontend-new
-npm install
-npm run dev
-# App will be available at http://localhost:3000
-```
-
-## 🤖 CI/CD (Build → Deploy to k3s)
-
-This repo includes a GitHub Actions workflow that on every push to `main`:
-1) builds & pushes Docker images to GHCR with tag `${GITHUB_SHA}`
-2) SSHes into your k3s VM and runs `helm upgrade --install` with those image tags
-
-**Workflow:** `.github/workflows/docker-images.yml`
-
-**Required GitHub Secrets**
-- `DEPLOY_HOST` — public IP / hostname of the VM (e.g. `13.53.129.125`)
-- `DEPLOY_USER` — SSH user (e.g. `ec2-user`)
-- `DEPLOY_SSH_KEY` — private SSH key (PEM) for that user
-- `GHCR_TOKEN` — GitHub PAT with **read:packages** permission (used on the VM to pull private GHCR images)
-
-**VM prerequisites**
-- repo cloned on the VM (default path: `~/diploma-work`, override via `DEPLOY_PATH` env on the VM)
-- `kubectl` + `helm` installed
-- k3s kubeconfig at `/etc/rancher/k3s/k3s.yaml`
-
-## 🔑 Key Features
-
-### Frontend (Next.js 15)
-
-✅ **Authentication**
-- JWT-based auth with automatic token refresh
-- Protected routes with AuthContext
-- Login / Register pages
-
-✅ **Real-time AI Analysis**
-- WebSocket connection to Python AI
-- Live camera feed with skeleton overlay
-- 5 exercise types: squat, pushup, lunge, plank, deadlift
-- Real-time form feedback and rep counting
-
-✅ **Workout Management**
-- Browse and create workout plans
-- Exercise library with tips and target muscles
-- Active session tracking
-
-✅ **Progress Tracking**
-- Interactive charts (Line, Bar, Pie)
-- Body metrics tracking
-- Workout history and statistics
-
-✅ **PWA Support**
-- Offline functionality
-- Install to home screen
-- Service worker caching
-
-✅ **Mobile Apps**
-- iOS/Android via Capacitor
-- Native camera access
-- Cross-platform compatibility
-
-### Backend (Spring Boot)
-
-✅ **RESTful API**
-- `/auth/*` - Authentication endpoints
-- `/profile/*` - User profile management
-- `/workouts/*` - Workout plans CRUD
-- `/sessions/*` - Active training sessions
-- `/progress/*` - Statistics and analytics
-
-✅ **Security**
-- JWT access tokens (60 min)
-- Refresh tokens (30 days)
-- Password hashing with BCrypt
-- Role-based access control
-
-✅ **Database**
-- PostgreSQL with Flyway migrations
-- Optimized queries with JPA
-- Transaction management
-
-### Python AI (FastAPI)
-
-✅ **Pose Detection**
-- MediaPipe integration
-- 33-point body landmarks
-- Real-time processing
-
-✅ **Exercise Analysis**
-- 5 specialized analyzers
-- Form quality assessment
-- Rep counting with phases
-- Error detection
-
-✅ **WebSocket API**
-- Real-time bidirectional communication
-- Session management
-- Frame-by-frame analysis
-
-## 📋 API Documentation
-
-### Backend API
-
-Once running, visit:
-- Swagger UI: http://localhost:8080/swagger-ui.html
-- OpenAPI Spec: http://localhost:8080/v3/api-docs
-
-### Python AI API
-
-Once running, visit:
-- Interactive Docs: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
-
-## 🧪 Testing
-
-### Frontend
-
-```bash
-cd frontend-new
-npm run lint
-npm run test  # if tests are configured
-```
-
-### Backend
-
-```bash
+# Backend (requires configured services for integration tests)
 cd backend
 ./gradlew test
-./gradlew build
+./gradlew bootJar
 ```
 
-### Python AI
+```bash
+# Frontend (from repository root)
+cd frontend-new
+npm ci
+npm run lint
+npm run build
+```
 
 ```bash
+# AI service (from repository root)
 cd python-ai
-pytest  # if tests are configured
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --port 8000
 ```
 
-## 📱 Mobile Development
+These are verification commands, not a claim that all tests currently pass. For a manual backend launch, export the variables from a correctly configured local environment before starting Gradle; Spring Boot does not automatically load arbitrary .env files.
 
-### Android
+## Deployment and CI/CD
 
-```bash
-cd frontend-new
-npm run build
-npm run cap:sync
-npm run cap:open:android
-```
+The project was previously deployed on AWS during the capstone. The cloud infrastructure has been decommissioned after the project defense. No live hosted demo is promised.
 
-### iOS
+The current GitHub Actions workflow, [docker-images.yml](.github/workflows/docker-images.yml), builds and publishes the three container images to GHCR on pushes to main or manual dispatch. Kubernetes/Helm deployment configuration is retained for reference; the current workflow does not automatically deploy to the former AWS environment.
 
-```bash
-cd frontend-new
-npm run build
-npm run cap:sync
-npm run cap:open:ios
-```
+## Authorship and individual contribution
 
-## 🐳 Docker Deployment
+This was a four-member academic capstone, titled *Development of a cross-platform application using artificial intelligence to adjust exercises*.
 
-### Development
+Academic project authors (as listed on the thesis): Kossayev A.B., Kamenskiy M.A., Chshetinkin M.S., Khvan A.A.
 
-```bash
-cd infra
-docker-compose -f docker-compose.dev.yml up -d
-```
+**Abay Kossayev — sole developer and software architect.** I was responsible for the complete technical implementation of the application, including system design, frontend, backend, AI integration, persistence, and infrastructure. This statement describes individual technical responsibility, not sole authorship of the team thesis.
 
-### Production
+Research advisor: Bekaulov N.M.
 
-```bash
-cd infra
-docker-compose -f docker-compose.yml up -d
-```
+## Security and limitations
 
-## 🔧 Environment Variables
+- Use only generated local credentials; never commit actual environment files.
+- Revoke historical credentials if they were ever used outside local development. Removing defaults from current files does not remove them from Git history.
+- Camera-based feedback is sensitive to occlusion and framing; it should not substitute for professional advice.
+- This is an academic prototype. A production launch would require independent security, privacy, load and reliability validation.
 
-### Frontend (.env.local)
+## License
 
-```env
-NEXT_PUBLIC_API_URL=http://localhost:8080
-NEXT_PUBLIC_WS_URL=http://localhost:8000
-```
+No standalone license file is currently included. Reuse permissions should be confirmed with the relevant rights holders before redistribution.
 
-### Backend (.env)
-
-```env
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5433
-JWT_SECRET=your_secret_here
-```
-
-### Python AI (.env)
-
-```env
-PORT=8000
-POSE_BACKEND=mediapipe
-MAX_CONCURRENT_SESSIONS=100
-```
-
-See `.env.example` files inside each service directory (`backend/`, `frontend-new/`, `python-ai/`, `infra/`) for full configuration options.
-
-## 🛠️ Tech Stack
-
-### Frontend
-- **Framework**: Next.js 15 (App Router)
-- **UI**: React 18, TypeScript, Tailwind CSS
-- **Components**: Radix UI, shadcn/ui
-- **State**: React Context API
-- **HTTP**: Axios with interceptors
-- **WebSocket**: Socket.IO Client
-- **Charts**: Recharts
-- **PWA**: next-pwa
-- **Mobile**: Capacitor
-
-### Backend
-- **Framework**: Spring Boot 3
-- **Language**: Java 17
-- **Security**: Spring Security, JWT
-- **Database**: PostgreSQL 16, Flyway
-- **ORM**: Spring Data JPA
-
-### Python AI
-- **Framework**: FastAPI
-- **Language**: Python 3.11+
-- **Pose**: MediaPipe
-- **WebSocket**: Socket.IO
-- **Server**: Uvicorn
-
-### Infrastructure
-- **Database**: PostgreSQL 16
-- **Reverse Proxy**: Nginx
-- **Containers**: Docker, Docker Compose
-
-## 📝 License
-
-MIT
-
-## 👥 Contributors
-
-- Backend & Infrastructure: [Your Name]
-- Frontend & AI Integration: [Your Name]
-- AI Models: [Your Name]
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-
-## 📞 Support
-
-For issues and questions:
-- GitHub Issues: [repository-url]/issues
-- Email: support@aigympro.com
+For issues, use the repository's [issue tracker](https://github.com/flakozz-rama/diploma-work/issues).

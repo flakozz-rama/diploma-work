@@ -2,7 +2,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5433/ai_gym_pro
     username: postgres
-    password: postgres
+    password: ${POSTGRES_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -17,7 +17,7 @@ spring:
     enabled: true
     url: jdbc:postgresql://localhost:5433/ai_gym_pro
     user: postgres
-    password: postgres
+    password: ${POSTGRES_PASSWORD}
     baseline-on-migrate: true
   servlet:
     multipart:
@@ -30,13 +30,13 @@ app:
   cors:
     allowed-origin-patterns: http://localhost:3000,http://localhost:3002,http://localhost:8080
   jwt:
-    secret: "YWJlNnlWd5bS1wcm8tMTIzNDU2Nzg5MC1zZWNyZXQta2V5LXNwcmluZw=="
+    secret: ${JWT_SECRET}
     access-ttl-minutes: 60
     refreshTtl: 43200
   storage:
     endpoint: http://localhost:9000
-    access-key: minioadmin
-    secret-key: minioadmin
+    access-key: ${STORAGE_ACCESS_KEY}
+    secret-key: ${STORAGE_SECRET_KEY}
     region: us-east-1
     bucket: aigympro-assets
     public-base-url: http://localhost:9000/aigympro-assets
